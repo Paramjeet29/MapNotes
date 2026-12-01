@@ -10,6 +10,7 @@ export function Toolbar(props: {
   subtitle: string;
   onRename: (title: string) => void;
   onMark: () => void;
+  onAddPlace: () => void;
   inner: Toggle;
   labels: Toggle;
   busy: string | null;
@@ -57,6 +58,16 @@ export function Toolbar(props: {
       <span className="toolbar-sep" />
 
       <div className="toolbar-group">
+        <button
+          className="btn btn-sm"
+          onClick={props.onAddPlace}
+          disabled={props.busy === "add"}
+          aria-label="Add a place"
+          title="Add another place's outline to this page (India + Pakistan)"
+        >
+          <Icon name="plus" />
+          <span className="label label-extra">{props.busy === "add" ? "Adding…" : "Add a place"}</span>
+        </button>
         <button
           className="btn btn-sm"
           onClick={props.onMark}

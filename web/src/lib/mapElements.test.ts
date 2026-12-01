@@ -2,6 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { describe, expect, it } from "vitest";
 import {
   isMapElement,
+  pagePlaceIds,
   pageProjection,
   replaceMapElements,
   roleState,
@@ -73,6 +74,29 @@ describe("map elements", () => {
     expect(next.at(-1)).toBe(note);
     expect(roleState(next, "inner").visible).toBe(false);
     expect(roleState(next, "outline").visible).toBe(true);
+  });
+
+  it("lists the places on a page by their outlines, in drawing order", () => {
+    const page = [
+      el({ mapRole: "outline", placeId: "in" }),
+      el({ mapRole: "inner", placeId: "in" }),
+      el({ mapRole: "outline", placeId: "in" }),
+      el({ mapRole: "outline", placeId: "pak" }),
+      el({ mapRole: "label", placeId: "note-1" }),
+      el({ mapRole: "outline", placeId: "gone" }, { isDeleted: true }),
+    ];
+    expect(pagePlaceIds(page)).toEqual(["in", "pak"]);
+  });
+
+  it("updating a combined page keeps an online place's outline as it is", () => {
+    const note = el(undefined, { type: "freedraw" } as Partial<ExcalidrawElement>);
+    const india = el({ mapRole: "outline", placeId: "in", proj });
+    const amsterdam = el({ mapRole: "outline", placeId: "x-ams" });
+    const fresh = [el({ mapRole: "outline", placeId: "in", proj })];
+    const next = replaceMapElements([india, amsterdam, note], fresh, (e) => (e.customData as MapData).placeId === "x-ams");
+    const live = next.filter((e) => !e.isDeleted);
+    expect(live.map((e) => e.id)).toEqual([fresh[0].id, amsterdam.id, note.id]);
+    expect(next.find((e) => e.id === india.id)?.isDeleted).toBe(true);
   });
 
   it("exports leave out hidden and deleted parts", () => {

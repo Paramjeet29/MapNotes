@@ -33,6 +33,17 @@ export function pageProjection(elements: readonly El[]): Projection | undefined 
   return undefined;
 }
 
+/** The places drawn on a page (by their outlines), in the order they were drawn. */
+export function pagePlaceIds(elements: readonly El[]): string[] {
+  const ids: string[] = [];
+  for (const el of elements) {
+    const d = mapData(el);
+    if (el.isDeleted || d?.mapRole !== "outline" || ids.includes(d.placeId)) continue;
+    ids.push(d.placeId);
+  }
+  return ids;
+}
+
 /** Whether a kind of map part exists on the page, and whether it's showing. */
 export function roleState(elements: readonly El[], role: MapRole) {
   let present = false;
@@ -71,17 +82,19 @@ export function setRoleVisible(elements: readonly El[], role: MapRole, visible: 
  * Swaps the map parts for fresh ones (after a map data update) and keeps every note
  * where it is. New parts go underneath the notes and keep the old parts' on/off state.
  */
-export function replaceMapElements(elements: readonly El[], fresh: El[]): El[] {
+export function replaceMapElements(elements: readonly El[], fresh: El[], keep: (el: El) => boolean = () => false): El[] {
   const hidden = new Set<MapRole>();
   for (const el of elements) {
     const d = mapData(el);
     if (d?.hidden && !el.isDeleted) hidden.add(d.mapRole);
   }
+  // keep: map parts with nothing fresh to replace them (an online place's outline) stay as they are.
+  const kept = elements.filter((el) => isMapElement(el) && !el.isDeleted && keep(el));
   const removed = elements
-    .filter((el) => isMapElement(el) && !el.isDeleted)
+    .filter((el) => isMapElement(el) && !el.isDeleted && !keep(el))
     .map((el) => bump(el, { isDeleted: true }));
   const notes = elements.filter((el) => !isMapElement(el));
-  let next = [...fresh, ...removed, ...notes];
+  let next = [...fresh, ...kept, ...removed, ...notes];
   for (const role of hidden) next = setRoleVisible(next, role, false);
   return next;
 }

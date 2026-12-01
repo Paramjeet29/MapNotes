@@ -8,6 +8,8 @@ export const noteId = slug;
 
 export const pageBody = z.object({
   placeId,
+  /** Every place on the page, the main one first, when there's more than one. */
+  places: z.array(placeId).max(20).default([]),
   /** The note's own name, picked by the user. */
   title: z.string().trim().min(1).max(120),
   /** The place's name, for showing it without the place list. */

@@ -63,6 +63,8 @@ const namesIn = (id: string): string[] =>
 describe("the world beyond India", () => {
   it("finds the World and the continents first", () => {
     expect(top("world")?.id).toBe("world");
+    expect(top("south asia")?.id).toBe("south-asia");
+    expect(top("saarc")?.id).toBe("south-asia");
     expect(top("asia")?.id).toBe("asia");
     expect(top("south america")?.id).toBe("south-america");
   });
@@ -114,6 +116,10 @@ describe("helpers", () => {
     const asia = labelPlaces(all, top("asia")!).map((p) => p.name);
     expect(asia).toEqual(expect.arrayContaining(["India", "China", "Japan", "Russia"]));
     expect(asia).not.toContain("Brazil");
+    const south = labelPlaces(all, top("south asia")!).map((p) => p.name).sort();
+    expect(south).toEqual(
+      ["Afghanistan", "Bangladesh", "Bhutan", "India", "Maldives", "Myanmar", "Nepal", "Pakistan", "Sri Lanka"].sort(),
+    );
   });
 
   it("names the inner lines for the page", () => {

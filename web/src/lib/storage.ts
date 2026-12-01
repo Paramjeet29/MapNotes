@@ -9,8 +9,10 @@ import { placeVersion, type Place, type PlaceType } from "./places";
 export type SavedPage = {
   /** The note's own id. New notes get a random one; notes from before kept their place id. */
   id: string;
-  /** The place whose outline the note is drawn on. One place can have many notes. */
+  /** The place whose outline the note is drawn on (the main one). One place can have many notes. */
   placeId: string;
+  /** Every place on a combined page ("India + Pakistan"), the main one first. Absent for one place. */
+  places?: string[];
   /** The note's name, picked by the user ("Rajasthan forts"). */
   title: string;
   /** The place's name ("Rajasthan"). */
@@ -32,13 +34,22 @@ export type SavedPage = {
    */
   outline?: PlaceFile;
   pins?: Pin[];
+  /** A new combined page's places, drawn together the first time it opens. */
+  parts?: PagePart[];
 };
 
-export type PageIndexItem = Pick<SavedPage, "id" | "placeId" | "title" | "name" | "type" | "updatedAt" | "dirty">;
+/** One place on a new combined page: a built-in one by its file, or an online one with its outline. */
+export type PagePart = { placeId: string; name: string; type: PlaceType; file?: string; outline?: PlaceFile };
 
-const indexItem = ({ id, placeId, title, name, type, updatedAt, dirty }: SavedPage): PageIndexItem => ({
+export type PageIndexItem = Pick<
+  SavedPage,
+  "id" | "placeId" | "places" | "title" | "name" | "type" | "updatedAt" | "dirty"
+>;
+
+const indexItem = ({ id, placeId, places, title, name, type, updatedAt, dirty }: SavedPage): PageIndexItem => ({
   id,
   placeId,
+  ...(places?.length ? { places } : {}),
   title,
   name,
   type,
@@ -90,9 +101,13 @@ export async function listPages(): Promise<PageIndexItem[]> {
   return ((await get<PageIndexItem[]>(INDEX)) ?? []).map(upgrade);
 }
 
+/** True when the note shows this place, alone or with others. */
+export const notesOn = (p: Pick<PageIndexItem, "placeId" | "places">, placeId: string) =>
+  p.placeId === placeId || !!p.places?.includes(placeId);
+
 /** Notes this device has on one place, newest first. */
 export async function notesFor(placeId: string) {
-  return (await listPages()).filter((p) => p.placeId === placeId);
+  return (await listPages()).filter((p) => notesOn(p, placeId));
 }
 
 async function putIndexItem(p: SavedPage) {
@@ -126,7 +141,7 @@ const nextTime = (old?: Pick<SavedPage, "updatedAt">) => Math.max(Date.now(), (o
 export async function createPage(
   place: Pick<Place, "id" | "name" | "type" | "version">,
   title: string,
-  opts: { id?: string; outline?: PlaceFile; pins?: Pin[] } = {},
+  opts: { id?: string; outline?: PlaceFile; pins?: Pin[]; parts?: PagePart[]; places?: string[]; dataVersion?: string } = {},
 ): Promise<SavedPage> {
   const now = Date.now();
   const page: SavedPage = {
@@ -135,13 +150,15 @@ export async function createPage(
     title: cleanTitle(title) || place.name,
     name: place.name,
     type: place.type,
-    dataVersion: placeVersion(place),
+    dataVersion: opts.dataVersion ?? placeVersion(place),
     scene: EMPTY_SCENE,
     createdAt: now,
     updatedAt: now,
     dirty: true,
     ...(opts.outline ? { outline: opts.outline } : {}),
     ...(opts.pins?.length ? { pins: opts.pins } : {}),
+    ...(opts.parts?.length ? { parts: opts.parts } : {}),
+    ...(opts.places && opts.places.length > 1 ? { places: opts.places } : {}),
   };
   await write(page);
   return page;
@@ -152,13 +169,33 @@ export async function savePage(id: string, scene: string, opts: { dataVersion?: 
   const old = await loadPage(id);
   if (!old) throw new Error("That note isn't on this device.");
   // The outline and pins are in the scene now.
-  const { outline: _outline, pins: _pins, ...rest } = old;
+  const { outline: _outline, pins: _pins, parts: _parts, ...rest } = old;
   const page: SavedPage = {
     ...rest,
     dataVersion: opts.dataVersion ?? old.dataVersion,
     scene,
     // Writing on a note deleted on another device while it was open brings it back.
     deleted: undefined,
+    updatedAt: nextTime(old),
+    dirty: true,
+  };
+  await write(page);
+  return page;
+}
+
+/**
+ * Records places added to a page: the list (for search) and its name ("India + Pakistan").
+ * The title follows the name when the person hasn't changed it from the old one.
+ */
+export async function addPlacesToPage(id: string, placeIds: string[], name: string) {
+  const old = await loadLivePage(id);
+  if (!old) return undefined;
+  const places = [...new Set([...(old.places ?? [old.placeId]), ...placeIds])];
+  const page: SavedPage = {
+    ...old,
+    places,
+    name: cleanTitle(name) || old.name,
+    title: old.title === old.name ? cleanTitle(name) || old.title : old.title,
     updatedAt: nextTime(old),
     dirty: true,
   };

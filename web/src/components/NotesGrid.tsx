@@ -107,7 +107,14 @@ export function NotesGrid(props: {
                       )}
                       <span>
                         {/* A note with its own name says which place it's on. */}
-                        {p.title !== p.name ? p.name : place ? placeSubtitle(place) : p.type} · {timeAgo(p.updatedAt)}
+                        {p.title !== p.name
+                          ? p.name
+                          : (p.places?.length ?? 0) > 1
+                            ? `${p.places!.length} places`
+                            : place
+                              ? placeSubtitle(place)
+                              : p.type}{" "}
+                        · {timeAgo(p.updatedAt)}
                       </span>
                     </div>
                   </div>

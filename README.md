@@ -111,6 +111,12 @@ npm run dev
   `page:<id>` in IndexedDB and `(user_id, id)` on the server, with the place in `placeId`. The outline is
   saved *inside* the note with the writing (as locked Excalidraw lines), so a note always reopens
   exactly as saved. A new note is saved empty and draws its outline the first time it opens.
+- **Several places on one page.** "Add another place" in the new-note sheet puts places together
+  (India + Pakistan, Rajasthan + Gujarat, built-in or online), drawn at one scale where they really are.
+  "Add a place" on a page adds another outline at the page's own scale, so nothing written moves; the
+  page just grows. The note keeps its main place in `placeId` and every place in `places` (migration
+  0006), so searching any of them finds it. Names, border lines and "Update outline" cover every
+  built-in place on the page; an online place's outline is kept as it is.
 - **Saving.** 1.5 s after the last stroke, and whenever the app is put away. Scrolling and zooming
   aren't saved, so just looking at a page doesn't move it to the top of My Notes.
 - **Sync.** Signed in, changed pages go to `PUT /api/pages/:id` a few seconds later; the newest
@@ -122,9 +128,13 @@ npm run dev
   (after warning about unsynced pages). Thumbnails are image data URLs shown in `<img>`.
 - **Offline.** The service worker precaches the app; each outline is cached the first time it opens.
   Excalidraw's fonts are served from `/fonts`, not a CDN.
-- **Built-in places** (work offline, India's official boundaries): the World and six continents
-  (country lines and names), every country (province lines and names), and India's states and
-  districts. Search ranks the World and continents first, then India's states, countries, districts.
+- **Built-in places** (work offline, India's official boundaries):
+  - the World, six continents and South Asia (India and its 8 neighbours; "SAARC" finds it too),
+    with country lines and names;
+  - every country, with province lines and names;
+  - India's states and districts.
+
+  Search ranks the World and regions first, then India's states, countries, districts.
   World and continent pages use the Equal Earth projection so sizes stay fair; the rest use Mercator.
 - **Everything else is found online** (Geoapify with OpenStreetMap data): cities, lakes, parks,
   monuments, other countries' provinces. Search shows these under the built-in results.

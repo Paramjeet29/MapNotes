@@ -34,6 +34,7 @@ function validPage(p: unknown): p is Omit<SavedPage, "id" | "title"> & { id?: st
   const x = p as Record<string, unknown>;
   if (typeof x.placeId !== "string" || !SLUG.test(x.placeId)) return false;
   if (x.id !== undefined && (typeof x.id !== "string" || !SLUG.test(x.id))) return false;
+  if (x.places !== undefined && (!Array.isArray(x.places) || !x.places.every((v) => typeof v === "string" && SLUG.test(v)))) return false;
   if (x.title !== undefined && (typeof x.title !== "string" || !cleanTitle(x.title))) return false;
   if (typeof x.name !== "string" || !TYPES.has(x.type as string)) return false;
   if (typeof x.scene !== "string" || typeof x.updatedAt !== "number" || typeof x.createdAt !== "number") return false;
@@ -70,6 +71,7 @@ export async function importBackup(file: File): Promise<{ restored: number; skip
     const page: SavedPage = {
       id: p.id ?? p.placeId,
       placeId: p.placeId,
+      ...(p.places && p.places.length > 1 ? { places: p.places } : {}),
       title: cleanTitle(p.title ?? p.name),
       name: p.name,
       type: p.type,

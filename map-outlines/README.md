@@ -7,7 +7,7 @@ One vector outline file per place, ready to draw in Excalidraw. Everything is Ge
 ```
 out/
   places.json                         search list for the app (about 1,070 places)
-  regions/<id>.geojson                World + 6 continents: coastline, country lines, country names
+  regions/<id>.geojson                World, 6 continents and South Asia: coastline, country lines, country names
   countries/<id>.geojson              248 countries: outline, province lines, province names
                                       (India from official Indian data, with state lines)
   states/<id>.geojson                 36 Indian states/UTs, outline + district lines

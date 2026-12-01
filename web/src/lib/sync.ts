@@ -123,6 +123,7 @@ async function pushDirty(): Promise<string | null> {
     const thumb = p.deleted ? undefined : await loadThumb(p.id);
     const body = JSON.stringify({
       placeId: p.placeId,
+      places: p.places ?? [],
       title: p.title,
       name: p.name,
       type: p.type,
@@ -166,6 +167,7 @@ async function pullAll() {
       const page: SavedPage = {
         id: r.id,
         placeId: r.placeId,
+        ...(r.places?.length ? { places: r.places } : {}),
         title: r.title,
         name: r.name,
         type: r.type,

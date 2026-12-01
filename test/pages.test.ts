@@ -8,7 +8,7 @@ import { PULL_LIMIT } from "../worker/pages";
 
 // Real routes and SQL on an in-memory Postgres. Only the session is faked:
 // the "x-test-user" header stands in for a signed-in cookie.
-const MIGRATIONS = ["0001_auth.sql", "0002_pages.sql", "0004_notes.sql", "0005_region_type.sql"];
+const MIGRATIONS = ["0001_auth.sql", "0002_pages.sql", "0004_notes.sql", "0005_region_type.sql", "0006_page_places.sql"];
 const sql = (f: string) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8");
 
 let pg: PGlite;
@@ -140,6 +140,16 @@ describe("/api/pages", () => {
     expect(
       (await call("/api/pages/x", { method: "PUT", user: "alice", body: "not json" })).status,
     ).toBe(400);
+  });
+
+  it("keeps every place of a combined page", async () => {
+    await put("alice", "both", page({ placeId: "in", places: ["in", "pak"], title: "India + Pakistan", name: "India + Pakistan", type: "country" }));
+    const [p] = await pullAll("alice");
+    expect(p).toMatchObject({ placeId: "in", places: ["in", "pak"], name: "India + Pakistan" });
+    // A one-place page has no list.
+    await put("alice", "one", page());
+    expect((await pullAll("alice")).find((x) => x.id === "one").places).toBeUndefined();
+    expect((await put("alice", "bad", page({ places: ["Not OK"] }))).status).toBe(400);
   });
 
   it("takes World and continent pages", async () => {

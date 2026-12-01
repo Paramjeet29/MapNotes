@@ -109,7 +109,7 @@ describe("World and continent pages (Equal Earth)", () => {
     return { fc, proj, rings: ringsFrom(fc, proj) };
   };
 
-  it.each(["world", "asia", "africa", "europe", "north-america", "south-america", "oceania"])(
+  it.each(["world", "asia", "africa", "europe", "north-america", "south-america", "oceania", "south-asia"])(
     "%s fills the page in one piece",
     (id) => {
       const { rings } = region(id);

@@ -1,52 +1,143 @@
 import { useState } from "react";
-import { placeSubtitle, type Place } from "../lib/places";
-import { go, pagePath, timeAgo } from "../lib/router";
-import { cleanTitle, suggestTitle } from "../lib/notes";
-import { createPage, type PageIndexItem } from "../lib/storage";
-import { scheduleSync } from "../lib/sync";
+import { choiceId, joinNames, resolveChoice, type PlaceChoice, type Resolved } from "../lib/choices";
 import { placeAt } from "../lib/locate";
-import { OnlineError, onlineOutline, type OnlinePlace } from "../lib/online";
-import { Sheet, toast } from "./ui";
+import { cleanTitle, suggestTitle } from "../lib/notes";
+import { OnlineError } from "../lib/online";
+import { placeSubtitle, placeVersion, type Place } from "../lib/places";
+import { go, pagePath, timeAgo } from "../lib/router";
+import { createPage, notesOn, type PageIndexItem } from "../lib/storage";
+import { scheduleSync } from "../lib/sync";
+import { PlacePicker } from "./PlacePicker";
+import { Icon, Sheet, toast } from "./ui";
+
+/** Places one page can hold. More would be a continent page. */
+const MAX_PLACES = 6;
+
+const where = (c: PlaceChoice) =>
+  c.kind === "built-in" ? placeSubtitle(c.place) : [c.place.kind, c.place.context].filter(Boolean).join(" · ");
 
 /**
- * Shown when a place is picked in search: the notes already on that place to reopen,
- * and a name for a new one.
+ * Shown when a place is picked in search: the notes already on it to reopen, a name for a new
+ * one, and "Add another place" to put several places on one page (India + Pakistan).
  */
-export function PickNoteSheet(props: { place: Place; notes: PageIndexItem[]; onClose: () => void }) {
-  const { place, notes } = props;
-  const [title, setTitle] = useState(() => suggestTitle(place.name, notes));
+export function NewNoteSheet(props: {
+  first: PlaceChoice;
+  pages: PageIndexItem[];
+  places: Place[] | null;
+  onClose: () => void;
+}) {
+  const [chosen, setChosen] = useState<PlaceChoice[]>([props.first]);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const one = chosen.length === 1;
+  const existing = one ? props.pages.filter((p) => notesOn(p, choiceId(chosen[0]))) : [];
+  const suggested = suggestTitle(joinNames(chosen.map((c) => c.place.name)), existing);
+  // The name follows the places chosen until the person types their own.
+  const [typed, setTyped] = useState<string | null>(null);
+  const title = typed ?? suggested;
+
+  const add = (c: PlaceChoice) => {
+    setAdding(false);
+    if (chosen.some((x) => choiceId(x) === choiceId(c))) return;
+    setChosen((list) => [...list, c]);
+  };
+  const remove = (id: string) => setChosen((list) => list.filter((c) => choiceId(c) !== id));
 
   const create = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      const page = await createPage(place, cleanTitle(title) || suggestTitle(place.name, notes));
+      const name = cleanTitle(title) || suggested;
+      if (one && chosen[0].kind === "built-in") {
+        // One built-in place: drawn from its own file when the page opens.
+        const page = await createPage(chosen[0].place, name);
+        scheduleSync();
+        go(pagePath(page.id));
+        return;
+      }
+      const resolved = await Promise.all(chosen.map(resolveChoice));
+      const outlines = resolved.filter((r): r is Extract<Resolved, { kind: "outline" }> => r.kind === "outline");
+      const pins = resolved.flatMap((r) => (r.kind === "pin" ? [r.pin] : []));
+      let page;
+
+      if (!outlines.length) {
+        // Only single spots: pinned on the built-in map the first one is in.
+        const first = resolved[0] as Extract<Resolved, { kind: "pin" }>;
+        if (!props.places) throw new OnlineError("The place list is still loading. Try again in a moment.");
+        const home = await placeAt(props.places, first.pin.lon, first.pin.lat, first.where);
+        if (!home) throw new OnlineError(`There's no map here for ${first.pin.name} yet.`);
+        page = await createPage(home, name, { pins });
+      } else if (one && chosen[0].kind === "online") {
+        // One place found online: its outline travels with the note.
+        const c = chosen[0].place;
+        const full = [c.name, c.context].filter(Boolean).join(", ");
+        page = await createPage({ id: outlines[0].placeId, name: cleanTitle(full), type: "place" }, name, {
+          outline: outlines[0].fc,
+        });
+      } else {
+        // Several places on one page, drawn together; spots among them become pins.
+        const main = outlines[0];
+        const builtIn = chosen.flatMap((c) => (c.kind === "built-in" ? [c.place] : []));
+        const newest = builtIn.map(placeVersion).sort().at(-1);
+        page = await createPage(
+          { id: main.placeId, name: cleanTitle(joinNames(outlines.map((o) => o.name))), type: main.type },
+          name,
+          {
+            parts: outlines.map((o) =>
+              o.file
+                ? { placeId: o.placeId, name: o.name, type: o.type, file: o.file }
+                : { placeId: o.placeId, name: o.name, type: o.type, outline: o.fc },
+            ),
+            places: outlines.map((o) => o.placeId),
+            pins,
+            ...(newest ? { dataVersion: newest } : {}),
+          },
+        );
+      }
       scheduleSync();
       go(pagePath(page.id));
-    } finally {
+    } catch (e) {
+      toast(e instanceof OnlineError ? e.message : "A place didn't load. Check your connection and try again.");
       setBusy(false);
     }
   };
 
   return (
     <Sheet
-      title={place.name}
-      confirmLabel="Create note"
+      title={one ? chosen[0].place.name : "New note"}
+      confirmLabel={busy ? "Getting the map…" : "Create note"}
       busy={busy}
       focusConfirm={false}
       onConfirm={() => void create()}
       onCancel={props.onClose}
     >
-      <p>{placeSubtitle(place)}</p>
-      {notes.length > 0 && (
+      {one ? (
+        <p>{where(chosen[0])}</p>
+      ) : (
+        <>
+          <p>These places go on one page, drawn together at their real sizes.</p>
+          <ul className="chosen-places">
+            {chosen.map((c) => (
+              <li key={choiceId(c)}>
+                <span className="name">{c.place.name}</span>
+                <span className="meta">{where(c)}</span>
+                <button aria-label={`Take ${c.place.name} off`} title="Take off" onClick={() => remove(choiceId(c))}>
+                  <Icon name="close" size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {existing.length > 0 && (
         <>
           <p>
-            You have {notes.length === 1 ? "a note" : `${notes.length} notes`} on {place.name}. Open one, or start a
-            new one below.
+            You have {existing.length === 1 ? "a note" : `${existing.length} notes`} on {chosen[0].place.name}. Open
+            one, or start a new one below.
           </p>
           <ul className="note-list">
-            {notes.map((n) => (
+            {existing.map((n) => (
               <li key={n.id}>
                 <button onClick={() => go(pagePath(n.id))}>
                   <span className="name">{n.title}</span>
@@ -57,109 +148,26 @@ export function PickNoteSheet(props: { place: Place; notes: PageIndexItem[]; onC
           </ul>
         </>
       )}
-      <label className="field">
-        <span>{notes.length ? "Name for a new note" : "Name this note"}</span>
-        <input
-          // With notes to pick from, the keyboard would only cover them; without, naming is next.
-          // Focused as the sheet appears (still inside the tap), so iPadOS shows the keyboard.
-          autoFocus={notes.length === 0}
-          // Selected, so typing replaces the suggestion.
-          onFocus={(e) => e.currentTarget.select()}
-          value={title}
-          maxLength={120}
-          enterKeyHint="done"
-          placeholder={`${place.name} rivers`}
-          onChange={(e) => setTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void create();
-            }
-          }}
-        />
-      </label>
-    </Sheet>
-  );
-}
 
-/**
- * Shown when a place found online is picked. A place with a border (a city, a lake, a park)
- * becomes its own page; a single spot (a peak, a monument) is pinned on the built-in map it's in.
- */
-export function OnlineNoteSheet(props: {
-  place: OnlinePlace;
-  notes: PageIndexItem[];
-  places: Place[] | null;
-  onClose: () => void;
-}) {
-  const { place, notes } = props;
-  const [title, setTitle] = useState(() => suggestTitle(place.name, notes));
-  const [busy, setBusy] = useState(false);
-
-  const create = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const name = cleanTitle(title) || suggestTitle(place.name, notes);
-      const got = await onlineOutline(place.id);
-      let page;
-      if (got.outline) {
-        // The search result's name is in English; the details often carry the local one.
-        const full = [place.name, place.context].filter(Boolean).join(", ");
-        page = await createPage({ id: place.key, name: cleanTitle(full), type: "place" }, name, { outline: got.outline });
-      } else {
-        const [lon, lat] = got.point ?? [place.lon, place.lat];
-        if (!props.places) throw new OnlineError("The place list is still loading. Try again in a moment.");
-        const home = await placeAt(props.places, lon, lat, place.context);
-        if (!home) throw new OnlineError(`There's no map here for ${place.name} yet.`);
-        page = await createPage(home, name, { pins: [{ name: place.name, lon, lat }] });
-      }
-      scheduleSync();
-      go(pagePath(page.id));
-    } catch (e) {
-      toast(e instanceof OnlineError ? e.message : "That place didn't load. Check your connection and try again.");
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Sheet
-      title={place.name}
-      confirmLabel={busy ? "Getting the map…" : "Create note"}
-      busy={busy}
-      focusConfirm={false}
-      onConfirm={() => void create()}
-      onCancel={props.onClose}
-    >
-      <p>
-        {place.kind}
-        {place.context ? ` · ${place.context}` : ""}
-      </p>
-      {notes.length > 0 && (
-        <ul className="note-list">
-          {notes.map((n) => (
-            <li key={n.id}>
-              <button onClick={() => go(pagePath(n.id))}>
-                <span className="name">{n.title}</span>
-                <span className="meta">{timeAgo(n.updatedAt)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {adding ? (
+        <PlacePicker places={props.places} exclude={chosen.map(choiceId)} onPick={add} />
+      ) : (
+        chosen.length < MAX_PLACES && (
+          <button className="btn btn-sm add-place" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={16} /> Add another place
+          </button>
+        )
       )}
-      <p>
-        If it has a border, its outline opens as a page. If it's a single spot, like a peak or a monument, it's
-        marked on the map it's in.
-      </p>
+
       <label className="field">
-        <span>{notes.length ? "Name for a new note" : "Name this note"}</span>
+        <span>{existing.length ? "Name for a new note" : "Name this note"}</span>
         <input
-          autoFocus={notes.length === 0}
+          autoFocus={!existing.length && !adding}
           onFocus={(e) => e.currentTarget.select()}
           value={title}
           maxLength={120}
           enterKeyHint="done"
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => setTyped(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();

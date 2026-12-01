@@ -855,3 +855,63 @@ input {
   color: var(--muted);
   font-size: 11px;
 }
+
+/* ---------- several places on one page ---------- */
+
+.chosen-places {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.chosen-places li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.chosen-places .name {
+  font-weight: 600;
+}
+.chosen-places .meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chosen-places button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.chosen-places button:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.add-place {
+  margin: 0 0 14px;
+}
+.place-picker {
+  margin-bottom: 12px;
+}
+.place-picker .field {
+  margin-bottom: 6px;
+}
+.local-results {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}

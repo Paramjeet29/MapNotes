@@ -60,19 +60,40 @@ export async function outlineElements(place: Pick<Place, "id" | "file" | "type">
  * never cut at 180°.
  */
 export function outlineFromFile(placeId: string, fc: PlaceFile, region: string | null = null) {
-  const proj = projectionFor(fc, region ? { kind: "equalEarth", wrap: region !== "world" } : undefined);
-  const rings = ringsFrom(fc, proj);
-  const els = convertToExcalidrawElements(rings.map(lineSkeleton) as never);
-  // One element per ring, same order.
-  const elements = els.map((el, i) => ({
-    ...el,
-    locked: true, // can't be moved or erased while writing
-    customData: {
-      mapRole: rings[i].role,
-      placeId,
-      ...(i === 0 ? { proj } : {}),
-    } satisfies MapData,
-  })) as ExcalidrawElement[];
+  return outlineFromParts([{ placeId, fc, region }]);
+}
+
+export type DrawPart = { placeId: string; fc: PlaceFile; region?: string | null };
+
+/**
+ * Several places drawn together on one page (India + Pakistan), at one scale so they sit
+ * where they really are against each other. With proj given (adding a place to a page that
+ * has notes), that page's scale is used and nothing already there moves; otherwise the scale
+ * is fitted to all of them. A page with the World or a continent on it is an atlas page.
+ */
+export function outlineFromParts(parts: DrawPart[], proj?: Projection) {
+  if (!proj) {
+    const all: PlaceFile = { type: "FeatureCollection", features: parts.flatMap((p) => p.fc.features) };
+    const region = parts.find((p) => p.region)?.region;
+    proj = projectionFor(all, region ? { kind: "equalEarth", wrap: !parts.some((p) => p.region === "world") } : undefined);
+  }
+  const elements: ExcalidrawElement[] = [];
+  for (const part of parts) {
+    const rings = ringsFrom(part.fc, proj);
+    const els = convertToExcalidrawElements(rings.map(lineSkeleton) as never);
+    // One element per ring, same order. The page's scale is kept on its very first one.
+    for (let i = 0; i < els.length; i++) {
+      elements.push({
+        ...els[i],
+        locked: true, // can't be moved or erased while writing
+        customData: {
+          mapRole: rings[i].role,
+          placeId: part.placeId,
+          ...(elements.length === 0 ? { proj } : {}),
+        } satisfies MapData,
+      } as ExcalidrawElement);
+    }
+  }
   return { elements, proj };
 }
 
@@ -81,14 +102,16 @@ export type Pin = { name: string; lon: number; lat: number };
 /**
  * A marked place: a dot and its name, grouped so they move together. They're the writer's
  * own marks, not map parts, so they can be moved or erased like any note.
- * Pins that land off the page (more than a little past its edges) come back in `outside`.
+ * Pins further than `margin` past the page's square come back in `outside`: half a page by
+ * default (Lahore next to a Rajasthan page is fine, Amsterdam isn't). Adding a place passes
+ * Infinity, since the page grows to hold it.
  */
-export function pinElements(proj: Projection, pins: Pin[]) {
+export function pinElements(proj: Projection, pins: Pin[], margin = SIZE / 2) {
   const skeletons: unknown[] = [];
   const outside: Pin[] = [];
   for (const pin of pins) {
     const [x, y] = project(proj, pin.lon, pin.lat);
-    if (x < -50 || y < -50 || x > SIZE + 50 || y > SIZE + 50) {
+    if (x < -margin || y < -margin || x > SIZE + margin || y > SIZE + margin) {
       outside.push(pin);
       continue;
     }

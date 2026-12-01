@@ -106,6 +106,16 @@ const CONTINENTS = [
   { id: "north-america", name: "North America", continent: "North America", box: [170, 5, 350, 84], donors: ["FRA", "NLD"] },
   { id: "south-america", name: "South America", continent: "South America", box: [-92, -60, -30, 15], donors: ["FRA"] },
   { id: "oceania", name: "Oceania", continent: "Oceania", box: [110, -56, 240, 30], donors: ["USA"] },
+  // India and its neighbours, asked about often in exams. A region, not a continent: its own list.
+  // The Maldives are all small atolls, so islands are kept down to 1 km² here.
+  {
+    id: "south-asia",
+    name: "South Asia",
+    list: ["IND", "PAK", "NPL", "BGD", "LKA", "BTN", "AFG", "MDV", "MMR"],
+    kind: "Region",
+    minArea: "1km2",
+    aliases: ["SAARC", "Indian subcontinent", "India and neighbours"],
+  },
 ];
 // "Seven seas" countries go to the continent of their UN region.
 const SEVEN_SEAS_TO = { Africa: "Africa", Asia: "Asia", Europe: "Europe", Oceania: "Oceania" };
@@ -373,7 +383,7 @@ async function buildRegion(spec, countries, names) {
     })),
   );
   // Tiny islands would be specks at this scale; the country pages keep them.
-  const minArea = spec.id === "world" ? "300km2" : "50km2";
+  const minArea = spec.minArea ?? (spec.id === "world" ? "300km2" : "50km2");
   const clip = spec.clip ? `-clip bbox=${spec.clip.join(",")}` : "";
   const ready = await ms(`-i l.json ${clip} -filter-islands min-area=${minArea} remove-empty`, { "l.json": layer });
 
@@ -401,7 +411,8 @@ async function buildRegion(spec, countries, names) {
     id: spec.id,
     name: spec.name,
     type: "region",
-    kind: spec.id === "world" ? "World map" : "Continent",
+    kind: spec.kind ?? (spec.id === "world" ? "World map" : "Continent"),
+    ...(spec.aliases ? { aliases: spec.aliases } : {}),
     parent: null,
     file: path,
     bbox: bbox(file),
@@ -451,7 +462,9 @@ const continentOf = (f) => {
 };
 const regions = [await buildRegion({ id: "world", name: "World", members: new Set(world.map((f) => f.properties.ADM0_A3)) }, world, names)];
 for (const c of CONTINENTS) {
-  const members = new Set(world.filter((f) => continentOf(f) === c.continent).map((f) => f.properties.ADM0_A3));
+  const members = new Set(
+    c.list ?? world.filter((f) => continentOf(f) === c.continent).map((f) => f.properties.ADM0_A3),
+  );
   for (const a3 of c.also ?? []) members.add(a3);
   regions.push(await buildRegion({ ...c, members }, world, names));
   console.log(`region: ${c.name}`);

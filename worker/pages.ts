@@ -13,6 +13,7 @@ const EMPTY_SCENE = JSON.stringify({ type: "excalidraw", version: 2, elements: [
 type Row = {
   id: string;
   place_id: string;
+  places: string[] | null;
   title: string;
   name: string;
   type: string;
@@ -37,7 +38,7 @@ pages.get("/", async (c) => {
   if (!q.success) return c.json({ error: "invalid" }, 400);
 
   const { rows } = await c.get("pool").query<Row>(
-    `select id, place_id, title, name, type, data_version, scene, thumb, created_at, updated_at, deleted,
+    `select id, place_id, places, title, name, type, data_version, scene, thumb, created_at, updated_at, deleted,
             (extract(epoch from server_updated_at) * 1000000)::bigint::text as cursor_us
        from pages
       where user_id = $1
@@ -52,6 +53,7 @@ pages.get("/", async (c) => {
     pages: rows.map((r) => ({
       id: r.id,
       placeId: r.place_id,
+      places: r.places?.length ? r.places : undefined,
       title: r.title,
       name: r.name,
       type: r.type,
@@ -78,10 +80,10 @@ pages.put("/:id", async (c) => {
 
   const { rows } = await c.get("pool").query(
     `insert into pages (user_id, id, place_id, title, name, type, data_version, scene, thumb,
-                        created_at, updated_at, deleted)
-     values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
+                        created_at, updated_at, deleted, places)
+     values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13::text[])
      on conflict (user_id, id) do update set
-       place_id = excluded.place_id, title = excluded.title,
+       place_id = excluded.place_id, places = excluded.places, title = excluded.title,
        name = excluded.name, type = excluded.type, data_version = excluded.data_version,
        scene = excluded.scene, thumb = excluded.thumb,
        updated_at = excluded.updated_at, deleted = excluded.deleted,
@@ -101,6 +103,7 @@ pages.put("/:id", async (c) => {
       p.createdAt,
       p.updatedAt,
       p.deleted,
+      p.places,
     ],
   );
   // No row back means the server already has a newer copy: the device should pull.
