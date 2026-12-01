@@ -3,18 +3,18 @@ import { choiceId, joinNames, resolveChoice, type PlaceChoice, type Resolved } f
 import { placeAt } from "../lib/locate";
 import { cleanTitle, suggestTitle } from "../lib/notes";
 import { OnlineError } from "../lib/online";
-import { placeSubtitle, placeVersion, type Place } from "../lib/places";
+import { placeKind, placeVersion, type Place } from "../lib/places";
 import { go, pagePath, timeAgo } from "../lib/router";
 import { createPage, notesOn, type PageIndexItem } from "../lib/storage";
 import { scheduleSync } from "../lib/sync";
 import { PlacePicker } from "./PlacePicker";
-import { Icon, Sheet, toast } from "./ui";
+import { Dialog, Icon, toast } from "./ui";
 
 /** Places one page can hold. More would be a continent page. */
 const MAX_PLACES = 6;
 
 const where = (c: PlaceChoice) =>
-  c.kind === "built-in" ? placeSubtitle(c.place) : [c.place.kind, c.place.context].filter(Boolean).join(" · ");
+  c.kind === "built-in" ? placeKind(c.place) : [c.place.kind, c.place.context].filter(Boolean).join(" in ");
 
 /**
  * Shown when a place is picked in search: the notes already on it to reopen, a name for a new
@@ -103,64 +103,76 @@ export function NewNoteSheet(props: {
   };
 
   return (
-    <Sheet
-      title={one ? chosen[0].place.name : "New note"}
-      confirmLabel={busy ? "Getting the map…" : "Create note"}
-      busy={busy}
-      focusConfirm={false}
-      onConfirm={() => void create()}
-      onCancel={props.onClose}
-    >
-      {one ? (
-        <p>{where(chosen[0])}</p>
-      ) : (
+    <Dialog
+      title="New note"
+      closeButton
+      wide
+      onClose={props.onClose}
+      actions={
         <>
-          <p>These places go on one page, drawn together at their real sizes.</p>
-          <ul className="chosen-places">
-            {chosen.map((c) => (
-              <li key={choiceId(c)}>
-                <span className="name">{c.place.name}</span>
-                <span className="meta">{where(c)}</span>
-                <button aria-label={`Take ${c.place.name} off`} title="Take off" onClick={() => remove(choiceId(c))}>
-                  <Icon name="close" size={16} />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <button className="btn" onClick={props.onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" onClick={() => void create()} disabled={busy}>
+            {busy ? "Getting the map…" : "Create note"}
+          </button>
         </>
-      )}
+      }
+    >
+      <div className="sheet-section">
+        <h3>{one ? "Place on this page" : "Places on this page"}</h3>
+        {!one && <p>These places go on one page, drawn together at their real sizes.</p>}
+        <ul className="row-list">
+          {chosen.map((c) => (
+            <li key={choiceId(c)} className="row">
+              <span className="row-text">
+                <strong>{c.place.name}</strong>
+                <span>{where(c)}</span>
+              </span>
+              {!one && (
+                <button
+                  className="btn btn-quiet btn-icon"
+                  aria-label={`Remove ${c.place.name}`}
+                  title="Remove"
+                  onClick={() => remove(choiceId(c))}
+                >
+                  <Icon name="close" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {adding ? (
+          <PlacePicker places={props.places} exclude={chosen.map(choiceId)} onPick={add} label="Another place" />
+        ) : (
+          chosen.length < MAX_PLACES && (
+            <button className="btn btn-quiet btn-link" onClick={() => setAdding(true)}>
+              <Icon name="plus" /> Add another place
+            </button>
+          )
+        )}
+      </div>
 
       {existing.length > 0 && (
-        <>
-          <p>
-            You have {existing.length === 1 ? "a note" : `${existing.length} notes`} on {chosen[0].place.name}. Open
-            one, or start a new one below.
-          </p>
-          <ul className="note-list">
+        <div className="sheet-section">
+          <h3>You already have {existing.length === 1 ? "a note" : `${existing.length} notes`} on {chosen[0].place.name}</h3>
+          <ul className="row-list">
             {existing.map((n) => (
               <li key={n.id}>
-                <button onClick={() => go(pagePath(n.id))}>
+                <button className="note-link" onClick={() => go(pagePath(n.id))}>
                   <span className="name">{n.title}</span>
-                  <span className="meta">{timeAgo(n.updatedAt)}</span>
+                  <span className="meta">Edited {timeAgo(n.updatedAt)}</span>
+                  <Icon name="chevronRight" size={18} />
                 </button>
               </li>
             ))}
           </ul>
-        </>
-      )}
-
-      {adding ? (
-        <PlacePicker places={props.places} exclude={chosen.map(choiceId)} onPick={add} />
-      ) : (
-        chosen.length < MAX_PLACES && (
-          <button className="btn btn-sm add-place" onClick={() => setAdding(true)}>
-            <Icon name="plus" size={16} /> Add another place
-          </button>
-        )
+          <p>Open one to keep writing, or start a new page below.</p>
+        </div>
       )}
 
       <label className="field">
-        <span>{existing.length ? "Name for a new note" : "Name this note"}</span>
+        {existing.length ? "Name for a new note" : "Note name"}
         <input
           autoFocus={!existing.length && !adding}
           onFocus={(e) => e.currentTarget.select()}
@@ -176,6 +188,6 @@ export function NewNoteSheet(props: {
           }}
         />
       </label>
-    </Sheet>
+    </Dialog>
   );
 }

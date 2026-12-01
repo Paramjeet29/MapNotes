@@ -203,6 +203,30 @@ export async function addPlacesToPage(id: string, placeIds: string[], name: stri
   return page;
 }
 
+/**
+ * Records a place taken off a combined page. If it was the main place, the next one becomes
+ * the main place (and gives the note its kind); a page always keeps at least one place.
+ */
+export async function removePlaceFromPage(id: string, placeId: string, name: string, mainType: (id: string) => PlaceType) {
+  const old = await loadLivePage(id);
+  if (!old) return undefined;
+  const places = (old.places ?? [old.placeId]).filter((p) => p !== placeId);
+  if (!places.length) return old;
+  const main = places[0];
+  const page: SavedPage = {
+    ...old,
+    placeId: main,
+    places,
+    type: main === old.placeId ? old.type : mainType(main),
+    name: cleanTitle(name) || old.name,
+    title: old.title === old.name ? cleanTitle(name) || old.title : old.title,
+    updatedAt: nextTime(old),
+    dirty: true,
+  };
+  await write(page);
+  return page;
+}
+
 export async function renamePage(id: string, title: string) {
   const old = await loadLivePage(id);
   const clean = cleanTitle(title);

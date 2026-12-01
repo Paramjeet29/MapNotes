@@ -2,11 +2,15 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { describe, expect, it } from "vitest";
 import {
   isMapElement,
+  pagePins,
   pagePlaceIds,
   pageProjection,
+  removePin,
+  removePlaceParts,
   replaceMapElements,
   roleState,
   setRoleVisible,
+  swapLabels,
   visibleElements,
   type MapData,
 } from "./mapElements";
@@ -97,6 +101,59 @@ describe("map elements", () => {
     const live = next.filter((e) => !e.isDeleted);
     expect(live.map((e) => e.id)).toEqual([fresh[0].id, amsterdam.id, note.id]);
     expect(next.find((e) => e.id === india.id)?.isDeleted).toBe(true);
+  });
+
+  it("lists marked places once each, with their names", () => {
+    const dot = (g: string) => el(undefined, { type: "ellipse", groupIds: [g] } as Partial<ExcalidrawElement>);
+    const name = (g: string, text: string) =>
+      el(undefined, { type: "text", groupIds: [g], text } as unknown as Partial<ExcalidrawElement>);
+    const page = [
+      el({ mapRole: "outline" }),
+      dot("pin-a"),
+      name("pin-a", "Jaisalmer"),
+      dot("pin-b"),
+      name("pin-b", "Mount Abu"),
+      el(undefined, { type: "freedraw", groupIds: ["mine"] } as Partial<ExcalidrawElement>),
+    ];
+    expect(pagePins(page)).toEqual([
+      { group: "pin-a", name: "Jaisalmer" },
+      { group: "pin-b", name: "Mount Abu" },
+    ]);
+
+    // Taking one off deletes its dot and its name, and nothing else.
+    const next = removePin(page, "pin-a");
+    expect(next.filter((e) => e.isDeleted).map((e) => e.id)).toEqual([page[1].id, page[2].id]);
+    expect(next[1].version).toBe(2);
+    expect(pagePins(next)).toEqual([{ group: "pin-b", name: "Mount Abu" }]);
+  });
+
+  it("takes one place off a page and keeps the page's projection", () => {
+    const note = el(undefined, { type: "freedraw" } as Partial<ExcalidrawElement>);
+    const page = [
+      el({ mapRole: "outline", placeId: "in-rajasthan", proj }),
+      el({ mapRole: "inner", placeId: "in-rajasthan" }),
+      el({ mapRole: "outline", placeId: "in-gujarat" }),
+      el({ mapRole: "label", placeId: "note-1" }),
+      note,
+    ];
+    const next = removePlaceParts(page, "in-rajasthan");
+    expect(next.filter((e) => e.isDeleted).map((e) => e.id)).toEqual([page[0].id, page[1].id]);
+    expect(pagePlaceIds(next)).toEqual(["in-gujarat"]);
+    // The projection moved to Gujarat's outline, so names and marks still land in the right place.
+    expect(pageProjection(next)).toEqual(proj);
+    expect(next.at(-1)).toBe(note);
+    expect(next[3]).toBe(page[3]); // names are redrawn by the page, not dropped here
+  });
+
+  it("swaps the names for fresh ones above the map lines, keeping quiz mode", () => {
+    const note = el(undefined, { type: "freedraw" } as Partial<ExcalidrawElement>);
+    const outline = el({ mapRole: "outline" });
+    const page = setRoleVisible([outline, el({ mapRole: "label", placeId: "note-1" }), note], "label", false);
+    const fresh = [el({ mapRole: "label", placeId: "note-1" })];
+    const next = swapLabels(page, fresh);
+    const live = next.filter((e) => !e.isDeleted);
+    expect(live.map((e) => e.id)).toEqual([outline.id, fresh[0].id, note.id]);
+    expect(roleState(next, "label")).toEqual({ present: true, visible: false });
   });
 
   it("exports leave out hidden and deleted parts", () => {

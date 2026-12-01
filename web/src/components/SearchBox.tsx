@@ -1,7 +1,7 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type RefObject } from "react";
 import { useOnlineSearch } from "../hooks/useOnlineSearch";
 import type { OnlinePlace } from "../lib/online";
-import { norm, placeSubtitle, searchPlaces, type Place } from "../lib/places";
+import { norm, placeKind, searchPlaces, type Place } from "../lib/places";
 import { OnlineResults } from "./MarkSheet";
 import { Icon, useDismiss } from "./ui";
 
@@ -16,12 +16,17 @@ export function SearchBox(props: {
   noteCounts: Map<string, number>;
   onPick: (place: Place) => void;
   onPickOnline: (place: OnlinePlace) => void;
+  /** Lets the page put the cursor here ("New note"). */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
+  const ownRef = useRef<HTMLInputElement>(null);
+  const inputRef = props.inputRef ?? ownRef;
   const listId = useId();
+  const inputId = useId();
   useDismiss(open, () => setOpen(false), wrap);
 
   const results = useMemo(() => (props.places ? searchPlaces(props.places, q, 8) : []), [props.places, q]);
@@ -62,16 +67,23 @@ export function SearchBox(props: {
 
   const showList = open && q.trim().length > 0;
   const waiting = search.state === "loading" || search.state === "idle";
+  const noMatch = !!props.places && results.length === 0 && !waiting && !online.length;
 
   return (
-    <div className="search" ref={wrap}>
-      <label className="search-field">
-        <Icon name="search" />
-        <span className="sr-only">Search for any place: the world, a continent, a country, a state, a city</span>
+    <div className={showList ? "search open" : "search"} ref={wrap}>
+      <div className="search-field">
+        <label htmlFor={inputId} className="sr-only">
+          Search for any place: the world, a continent, a country, a state, a district or a city
+        </label>
+        <Icon name="search" size={22} />
         <input
+          id={inputId}
+          ref={inputRef}
           type="search"
           value={q}
-          placeholder={props.error ? "Connect to the internet to load the place list" : "Rajasthan, Jaipur, China, Asia, Amsterdam…"}
+          placeholder={
+            props.error ? "Connect to the internet to load the place list" : "Search a country, state, district or city"
+          }
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -93,20 +105,32 @@ export function SearchBox(props: {
           onFocus={() => setOpen(true)}
           onKeyDown={onKey}
         />
-      </label>
+        {q && (
+          <button
+            className="btn btn-quiet btn-icon search-clear"
+            aria-label="Clear search"
+            onClick={() => {
+              setQ("");
+              inputRef.current?.focus();
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
 
       {showList && (
         <div className="search-results" id={listId}>
-          <ul role="listbox" aria-label="Places on this device">
+          {results.length > 0 && <h3 className="list-head">In Map Notes</h3>}
+          <ul role="listbox" aria-label="Places in Map Notes">
             {!props.places ? (
-              <li className="search-empty">Loading places…</li>
-            ) : results.length === 0 && !waiting && !online.length ? (
-              <li className="search-empty">No place called "{q.trim()}". Try another spelling.</li>
+              <li className="list-status">Loading places…</li>
             ) : (
               results.map((p, i) => (
                 <li
                   key={p.id}
                   id={`${listId}-${i}`}
+                  className="opt"
                   role="option"
                   aria-selected={i === active}
                   onPointerEnter={() => setActive(i)}
@@ -119,18 +143,26 @@ export function SearchBox(props: {
                         {props.noteCounts.get(p.id) === 1 ? "1 note" : `${props.noteCounts.get(p.id)} notes`} ·{" "}
                       </span>
                     )}
-                    {placeSubtitle(p)}
+                    {placeKind(p)}
                   </span>
                 </li>
               ))
             )}
           </ul>
+          {noMatch && (
+            <p className="list-status">
+              <strong>No places match “{q.trim()}”</strong>
+              Check the spelling, or try the state or country it's in.
+            </p>
+          )}
           <OnlineResults
-            search={onlineSearch}
+            // With no match anywhere, the message above says it all.
+            search={noMatch ? { state: "idle" } : onlineSearch}
             onPick={(p) => choose(results.length + online.indexOf(p))}
             active={active - results.length}
             idPrefix={`${listId}-online`}
             onHover={(i) => setActive(results.length + i)}
+            heading
           />
         </div>
       )}

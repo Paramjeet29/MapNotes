@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Home } from "./components/Home";
 import { Login } from "./components/Login";
-import { Toasts } from "./components/ui";
+import { Loading, Toasts } from "./components/ui";
 import { authClient, rememberAccount, rememberedAccount, type Account } from "./lib/auth";
 import { loadPlaces, type Place } from "./lib/places";
 import { go, useRoute } from "./lib/router";
@@ -87,7 +87,7 @@ export function App() {
       )}
       {route.name === "login" && <Login remembered={account} />}
       {route.name === "page" && (
-        <Suspense fallback={<div className="center-msg">Opening the editor…</div>}>
+        <Suspense fallback={<Loading text="Opening the editor…" />}>
           <MapPage id={route.id} places={places} placesError={placesError} />
         </Suspense>
       )}

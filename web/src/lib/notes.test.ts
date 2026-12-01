@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { cleanTitle, suggestTitle, upgradeNote } from "./notes";
+import { cleanTitle, nameWithout, suggestTitle, upgradeNote } from "./notes";
+
+describe("nameWithout", () => {
+  const names: Record<string, string> = { "in-rajasthan": "Rajasthan", "in-gujarat": "Gujarat" };
+  const nameOf = (id: string) => names[id];
+
+  it("drops the part that belongs to the place taken off", () => {
+    expect(
+      nameWithout("Rajasthan + Gujarat + Sambhar Lake", ["in-rajasthan", "in-gujarat", "x-1"], "in-gujarat", nameOf),
+    ).toBe("Rajasthan + Sambhar Lake");
+    expect(nameWithout("Rajasthan + Gujarat", ["in-rajasthan", "in-gujarat"], "in-rajasthan", nameOf)).toBe("Gujarat");
+  });
+
+  it("rebuilds from the place list when the name and the places don't line up", () => {
+    expect(nameWithout("Western India", ["in-rajasthan", "in-gujarat", "x-1"], "x-1", nameOf)).toBe(
+      "Rajasthan + Gujarat",
+    );
+  });
+});
 
 describe("suggestTitle", () => {
   it("uses the place name for the first note", () => {

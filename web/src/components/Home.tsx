@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Account } from "../lib/auth";
 import { exportBackup, importBackup } from "../lib/backup";
+import type { PlaceChoice } from "../lib/choices";
 import type { Place } from "../lib/places";
 import { go, timeAgo } from "../lib/router";
 import { listPages, onPagesChanged, type PageIndexItem } from "../lib/storage";
 import { scheduleSync, syncNow, type SyncStatus } from "../lib/sync";
-import type { PlaceChoice } from "../lib/choices";
 import { NewNoteSheet } from "./NoteSheets";
 import { NotesGrid } from "./NotesGrid";
 import { SearchBox } from "./SearchBox";
 import { Icon, Sheet, toast, useDismiss } from "./ui";
+
+/** Places offered on an empty My Notes, to start from with one tap. */
+const STARTERS: [name: string, type: Place["type"]][] = [
+  ["Rajasthan", "state"],
+  ["India", "country"],
+  ["Jaipur", "district"],
+];
 
 export function Home(props: {
   places: Place[] | null;
@@ -19,13 +26,15 @@ export function Home(props: {
   onSignOut: () => Promise<void>;
   unsynced: () => Promise<number>;
 }) {
-  const [pages, setPages] = useState<PageIndexItem[]>([]);
+  // null until the list is read from the device, so the first paint shows a loading grid.
+  const [pages, setPages] = useState<PageIndexItem[] | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signOut, setSignOut] = useState<{ unsynced: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<PlaceChoice | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   useDismiss(menuOpen, closeMenu, menuRef);
 
@@ -40,9 +49,13 @@ export function Home(props: {
   const noteCounts = useMemo(() => {
     const m = new Map<string, number>();
     // A page with several places counts for each of them.
-    for (const p of pages) for (const id of p.places ?? [p.placeId]) m.set(id, (m.get(id) ?? 0) + 1);
+    for (const p of pages ?? []) for (const id of p.places ?? [p.placeId]) m.set(id, (m.get(id) ?? 0) + 1);
     return m;
   }, [pages]);
+  const starters = useMemo(
+    () => STARTERS.flatMap(([name, type]) => props.places?.find((p) => p.name === name && p.type === type) ?? []),
+    [props.places],
+  );
 
   const backup = async () => {
     closeMenu();
@@ -81,34 +94,62 @@ export function Home(props: {
     }
   };
 
+  const startNew = () => {
+    window.scrollTo({ top: 0 });
+    searchRef.current?.focus();
+  };
+
+  const who = props.account;
+  const initial = (who?.name || who?.email || "?").trim().charAt(0).toUpperCase();
+
   return (
     <div className="home">
       <header className="topbar">
-        <div className="wordmark">
-          <img src="/icons/icon-192.png" alt="" />
-          Map Notes
-        </div>
+        <p className="wordmark">Map Notes</p>
         <div className="topbar-actions">
-          {props.account && <SyncLabel status={props.sync} />}
-          {!props.account && (
-            <button className="btn btn-primary btn-sm" onClick={() => go("/login")}>
+          {who && <SyncLabel status={props.sync} />}
+          {!who && (
+            <button className="btn" onClick={() => go("/login")}>
               Sign in to sync
             </button>
           )}
           <div className="menu-wrap" ref={menuRef}>
-            <button
-              className="btn btn-sm btn-icon"
-              aria-label="Account and backup"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              <Icon name={props.account ? "user" : "more"} />
-            </button>
+            {who ? (
+              <button
+                className="btn account-btn"
+                aria-label={`Account: ${who.name || who.email}`}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((o) => !o)}
+              >
+                <span className="avatar" aria-hidden="true">
+                  {initial}
+                </span>
+                <span className="account-name" aria-hidden="true">
+                  {who.name || who.email}
+                </span>
+                <Icon name="chevronDown" size={16} className="chevron" />
+              </button>
+            ) : (
+              <button
+                className="btn btn-icon"
+                aria-label="Backup and sign in"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((o) => !o)}
+              >
+                <Icon name="more" />
+              </button>
+            )}
             {menuOpen && (
-              <div className="menu" role="menu">
-                {props.account && <div className="menu-label">Signed in as {props.account.email}</div>}
-                {props.account && (
+              <div className="menu" role="menu" aria-label="Account">
+                {who && (
+                  <div className="menu-who">
+                    <strong>{who.name || "Signed in"}</strong>
+                    <span>{who.email}</span>
+                  </div>
+                )}
+                {who && (
                   <button
                     role="menuitem"
                     onClick={() => {
@@ -120,7 +161,7 @@ export function Home(props: {
                   </button>
                 )}
                 <button role="menuitem" onClick={backup}>
-                  <Icon name="download" /> Back up all notes
+                  <Icon name="download" /> Save a backup of all notes
                 </button>
                 <button
                   role="menuitem"
@@ -132,7 +173,7 @@ export function Home(props: {
                   <Icon name="upload" /> Restore from a backup
                 </button>
                 <hr />
-                {props.account ? (
+                {who ? (
                   <button role="menuitem" onClick={askSignOut}>
                     <Icon name="signOut" /> Sign out
                   </button>
@@ -164,18 +205,27 @@ export function Home(props: {
         </div>
       </header>
 
-      <section className="hero">
-        <h1>Which place are you studying?</h1>
-        <p>Pick any place: the world, a continent, a country, a state, a city. Its outline opens as a page you can write on.</p>
-        <SearchBox places={props.places} error={props.placesError} noteCounts={noteCounts}
+      <main className="home-main">
+        <SearchBox
+          inputRef={searchRef}
+          places={props.places}
+          error={props.placesError}
+          noteCounts={noteCounts}
           onPick={(place) => setPicked({ kind: "built-in", place })}
           onPickOnline={(place) => setPicked({ kind: "online", place })}
         />
-      </section>
 
-      <NotesGrid pages={pages} places={placeById} signedIn={!!props.account} />
+        <NotesGrid
+          pages={pages}
+          places={placeById}
+          signedIn={!!who}
+          starters={starters}
+          onStart={(place) => setPicked({ kind: "built-in", place })}
+          onNew={startNew}
+        />
+      </main>
 
-      {/* Nepal's provinces are CC BY: the credit has to be visible. */}
+      {/* Nepal's provinces are CC BY: the credit has to be visible, not behind a link. */}
       <footer className="credits">
         Maps show India's official boundaries. Map data: Natural Earth; Indian states and districts:
         INDIAN-SHAPEFILES; Nepal and Bangladesh: geoBoundaries (www.geoboundaries.org). Places found
@@ -183,26 +233,30 @@ export function Home(props: {
       </footer>
 
       {picked && (
-        <NewNoteSheet first={picked} pages={pages} places={props.places} onClose={() => setPicked(null)} />
+        <NewNoteSheet first={picked} pages={pages ?? []} places={props.places} onClose={() => setPicked(null)} />
       )}
 
       {signOut && (
         <Sheet
           title="Sign out?"
-          confirmLabel="Sign out"
+          confirmLabel={signOut.unsynced > 0 ? "Sign out anyway" : "Sign out"}
           danger
           busy={busy}
           onConfirm={doSignOut}
           onCancel={() => setSignOut(null)}
         >
-          <p>Notes will be removed from this device so the next person can't see them. They stay in your account.</p>
+          <p>
+            Your notes are removed from this device so the next person can't see them. They stay in your account,
+            and come back when you sign in again.
+          </p>
           {signOut.unsynced > 0 && (
-            <p>
-              <strong>
-                {signOut.unsynced} {signOut.unsynced === 1 ? "page hasn't" : "pages haven't"} synced yet
-              </strong>{" "}
-              and will be lost. Connect to the internet and wait for them to sync, or back up first.
-            </p>
+            <div className="sheet-warn" role="status">
+              <Icon name="alert" />
+              <p>
+                {signOut.unsynced} {signOut.unsynced === 1 ? "note hasn't" : "notes haven't"} reached your account
+                yet. Connect to the internet and wait for them to sync, or save a backup first, or they will be lost.
+              </p>
+            </div>
           )}
         </Sheet>
       )}
@@ -210,6 +264,7 @@ export function Home(props: {
   );
 }
 
+/** The sync state in words, with a mark that differs by shape as well as colour. */
 function SyncLabel({ status }: { status: SyncStatus }) {
   const text =
     status.state === "syncing" ? "Syncing…"
@@ -218,20 +273,41 @@ function SyncLabel({ status }: { status: SyncStatus }) {
     : status.state === "error" ? status.message
     : status.state === "idle" && status.lastSync ? `Synced ${timeAgo(status.lastSync)}`
     : "Synced";
-  const tone = status.state === "idle" ? "dot-ok" : status.state === "syncing" ? "" : "dot-wait";
   if (status.state === "signed-out") {
     return (
-      <button className="btn btn-sm" onClick={() => go("/login")}>
+      <button className="btn sync sync-error" onClick={() => go("/login")}>
+        <svg width="12" height="12" aria-hidden="true">
+          <path d="M6 1L11 10H1Z" fill="currentColor" />
+        </svg>
         {text}
       </button>
     );
   }
+  const tone =
+    status.state === "idle" ? "sync-ok"
+    : status.state === "syncing" ? "sync-busy"
+    : status.state === "error" ? "sync-error"
+    : "";
   return (
-    <span className="sync" title={text}>
-      {tone && <span className={`dot ${tone}`} />}
-      <span style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {text}
-      </span>
+    <span className={`sync ${tone}`} title={text}>
+      <svg width="12" height="12" aria-hidden="true">
+        {status.state === "idle" ? (
+          <circle cx="6" cy="6" r="5" fill="currentColor" />
+        ) : status.state === "error" ? (
+          <path d="M6 1L11 10H1Z" fill="currentColor" />
+        ) : (
+          <circle
+            cx="6"
+            cy="6"
+            r="4.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeDasharray={status.state === "syncing" ? "7 3" : undefined}
+          />
+        )}
+      </svg>
+      <span className="sync-text">{text}</span>
     </span>
   );
 }

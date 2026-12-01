@@ -21,3 +21,21 @@ export function upgradeNote<T extends { id?: string; title?: string; placeId: st
 ): T & { id: string; title: string } {
   return { ...p, id: p.id ?? p.placeId, title: p.title ?? p.name };
 }
+
+/**
+ * A combined page's name once one of its places is taken off ("Rajasthan + Gujarat" without
+ * Gujarat is "Rajasthan"). The name was built by joining the places' names in page order, so
+ * the matching part goes; if the parts don't line up (an older or renamed page), the names
+ * are rebuilt from the place list, where an online place falls back to its id.
+ */
+export function nameWithout(
+  name: string,
+  placeIds: string[],
+  removed: string,
+  nameOf: (id: string) => string | undefined,
+): string {
+  const parts = name.split(" + ");
+  const keep = placeIds.filter((id) => id !== removed);
+  if (parts.length === placeIds.length) return parts.filter((_, i) => placeIds[i] !== removed).join(" + ");
+  return keep.map((id) => nameOf(id) ?? id).join(" + ");
+}

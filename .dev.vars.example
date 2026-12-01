@@ -19,3 +19,8 @@ GOOGLE_CLIENT_SECRET=
 # Online place search (cities, lakes, other countries' provinces…). Free key from geoapify.com
 # (3,000 requests a day). Leave empty and search finds only the built-in places.
 GEOAPIFY_API_KEY=
+
+# The database `npm run dev` uses in place of Hyperdrive (which only exists on Cloudflare):
+# a Neon DEV BRANCH, connected as app_user, never production or the owner role.
+# Only `npm run dev` reads this; `npm run dev:local` runs its own database on this PC.
+DEV_DATABASE_URL=

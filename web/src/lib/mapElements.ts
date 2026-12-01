@@ -103,3 +103,67 @@ export function replaceMapElements(elements: readonly El[], fresh: El[], keep: (
 export function visibleElements(elements: readonly El[]): El[] {
   return elements.filter((el) => !el.isDeleted && !mapData(el)?.hidden);
 }
+
+// ---------- marked places (pins) ----------
+
+/**
+ * A marked place: its dot and its name share one group whose id starts with "pin-"
+ * (see pinElements in geo.ts). They're the writer's own marks, so they carry no map data.
+ */
+export type PinMark = { group: string; name: string };
+
+const pinGroup = (el: El) => el.groupIds?.find((g) => g.startsWith("pin-"));
+
+/** The places marked on a page, in the order they were marked, each once. */
+export function pagePins(elements: readonly El[]): PinMark[] {
+  const marks = new Map<string, string>();
+  for (const el of elements) {
+    const group = pinGroup(el);
+    if (!group || el.isDeleted) continue;
+    if (!marks.has(group)) marks.set(group, "");
+    if (el.type === "text") marks.set(group, (el as El & { text: string }).text);
+  }
+  return [...marks].map(([group, name]) => ({ group, name: name || "Marked place" }));
+}
+
+/** Takes one marked place off the page: its dot and its name. */
+export function removePin(elements: readonly El[], group: string): El[] {
+  return elements.map((el) => (!el.isDeleted && el.groupIds?.includes(group) ? bump(el, { isDeleted: true }) : el));
+}
+
+// ---------- taking a place off a page ----------
+
+/**
+ * Takes one place's outline and inner lines off a page; notes and the other places stay.
+ * The page's projection is kept on the first outline part of each drawing, so if that part
+ * goes, the projection moves to a part that stays; without it, names and marks couldn't be
+ * added any more. Names carry the note's id, not a place's, so the caller redraws them.
+ */
+export function removePlaceParts(elements: readonly El[], placeId: string): El[] {
+  const proj = pageProjection(elements);
+  let next = elements.map((el) => {
+    const d = mapData(el);
+    return !el.isDeleted && d && d.mapRole !== "label" && d.placeId === placeId ? bump(el, { isDeleted: true }) : el;
+  });
+  if (proj && !pageProjection(next)) {
+    const i = next.findIndex((el) => !el.isDeleted && mapData(el)?.mapRole === "outline");
+    if (i >= 0) {
+      const el = next[i];
+      next = [...next.slice(0, i), bump(el, { customData: { ...mapData(el)!, proj } }), ...next.slice(i + 1)];
+    }
+  }
+  return next;
+}
+
+/**
+ * Swaps the names on a page for fresh ones (after a place is taken off), in the same on/off
+ * state. Names sit above the map lines and below the notes, as when they were first added.
+ */
+export function swapLabels(elements: readonly El[], fresh: El[]): El[] {
+  const hidden = elements.some((el) => !el.isDeleted && mapData(el)?.mapRole === "label" && mapData(el)!.hidden);
+  const marked = elements.map((el) =>
+    !el.isDeleted && mapData(el)?.mapRole === "label" ? bump(el, { isDeleted: true }) : el,
+  );
+  const labels = hidden ? setRoleVisible(fresh, "label", false) : fresh;
+  return [...marked.filter(isMapElement), ...labels, ...marked.filter((el) => !isMapElement(el))];
+}

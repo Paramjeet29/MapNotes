@@ -1,20 +1,44 @@
-/* Map Notes: paper, ink and one blue, borrowed from the outline fill on every map page. */
+/*
+ * Map Notes: a survey sheet. Grey-green map paper, blue-black ink, atlas blue for actions, and
+ * contour brown for anything that comes from outside the app (places found online, credits).
+ * Titles are set in a book serif every iPad has (Iowan Old Style); everything else is the system
+ * sans. No downloaded fonts. The map canvas itself keeps its own look.
+ */
 :root {
-  --paper: #f6f5f1;
-  --surface: #ffffff;
-  --ink: #1d1d1b;
-  --muted: #6a6963;
-  --line: #e2e0d8;
-  --line-strong: #cfccc2;
-  --accent: #2b55c4;
-  --accent-soft: #eef4ff;
-  --danger: #b42318;
-  --ok: #2f7d4f;
-  --wait: #b7791f;
-  --radius: 12px;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 8px 24px rgb(0 0 0 / 0.06);
-  --font: ui-sans-serif, -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --paper: #f4f5f0; /* page ground */
+  --sheet: #fbfbf8; /* dialogs */
+  --surface: #ffffff; /* cards, fields, buttons */
+  --ink: #1c2b39; /* text, 13.2:1 on paper */
+  --ink-2: #4a5866; /* secondary text, 6.7:1 on paper */
+  --line: #c9cec3; /* hairlines */
+  --line-soft: #dde1d7; /* lighter rules inside cards and lists */
+  --edge: #b9bfb3; /* button edges */
+  --field: #8e978b; /* field edges, 3:1 */
+  --blue: #2a5b8c; /* atlas blue: actions, focus, 6.5:1 */
+  --blue-dark: #1b4470;
+  --blue-wash: #e3ecf4; /* a toggle that's on */
+  --select: #eef3f8; /* the highlighted row */
+  --blue-edge: #c9d6e3;
+  --contour: #8b5a2b; /* online places and credits, 5.3:1 */
+  --contour-ink: #5e3b19;
+  --contour-wash: #f6efe7;
+  --contour-edge: #d9c3a8;
+  --forest: #3d6b4a; /* synced */
+  --brick: #a23a2e; /* delete, errors */
+  --brick-dark: #86291f;
+  --skeleton: #e6e9e1;
+
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pad: 32px; /* page edges: 32 in portrait, 40 in landscape */
+  --kb: 0px; /* the on-screen keyboard's height, set from visualViewport (main.tsx) */
   color-scheme: light;
+}
+@media (min-width: 1000px) {
+  :root {
+    --pad: 40px;
+  }
 }
 
 *,
@@ -33,7 +57,7 @@ body,
 body {
   background: var(--paper);
   color: var(--ink);
-  font: 16px/1.5 var(--font);
+  font: 16px/1.5 var(--sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -44,8 +68,14 @@ input {
   color: inherit;
 }
 
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
 
@@ -58,203 +88,363 @@ input {
   white-space: nowrap;
 }
 
-/* ---------- buttons ---------- */
+/* ---------- buttons: every one at least 44 px ---------- */
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px; /* a comfortable finger target on the iPad */
+  min-height: 44px;
   padding: 0 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
   background: var(--surface);
-  font-weight: 500;
+  color: var(--ink);
+  font: 500 15px/1 var(--sans);
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease);
 }
 .btn:hover {
-  background: #fbfaf7;
+  border-color: var(--field);
+}
+.btn:active {
+  background: #f1f2ed;
 }
 .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: default;
 }
+.btn svg {
+  flex: none;
+}
 .btn-primary {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--blue);
+  border-color: var(--blue);
   color: #fff;
 }
 .btn-primary:hover {
-  background: #343431;
+  background: var(--blue-dark);
+  border-color: var(--blue-dark);
+}
+.btn-primary:active {
+  background: #14365a;
+}
+.btn-primary:disabled:hover {
+  background: var(--blue);
+  border-color: var(--blue);
 }
 .btn-danger {
-  background: var(--danger);
-  border-color: var(--danger);
+  background: var(--brick);
+  border-color: var(--brick);
   color: #fff;
 }
-.btn-danger:hover {
-  background: #98200f;
+.btn-danger:hover,
+.btn-danger:active {
+  background: var(--brick-dark);
+  border-color: var(--brick-dark);
 }
 .btn-quiet {
   border-color: transparent;
   background: transparent;
 }
 .btn-quiet:hover {
-  background: rgb(0 0 0 / 0.04);
+  border-color: transparent;
+  background: rgb(28 43 57 / 0.06);
 }
-.btn-sm {
-  min-height: 36px;
-  padding: 0 12px;
-  font-size: 14px;
+.btn-quiet:active {
+  background: rgb(28 43 57 / 0.1);
 }
-.btn[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: #b9c9f0;
-  color: var(--accent);
+.btn-link {
+  align-self: flex-start;
+  padding: 0 10px;
+  color: var(--blue);
 }
 .btn-icon {
-  padding: 0;
   width: 44px;
+  padding: 0;
+}
+/* A toggle that's on: the blue wash and a tick, so on and off differ without colour too. */
+.btn[aria-pressed="true"] {
+  background: var(--blue-wash);
+  border-color: var(--blue);
+  color: var(--blue-dark);
 }
 
 .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
   border: 0;
-  padding: 0;
   background: none;
-  color: var(--accent);
+  color: var(--blue);
+  font-weight: 500;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
   cursor: pointer;
+}
+.link:hover {
+  color: var(--blue-dark);
 }
 
 /* ---------- home ---------- */
 
 .home {
-  max-width: 1080px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 100%;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: max(20px, env(safe-area-inset-top)) 24px 48px;
+  padding: max(20px, env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-right)) 0
+    max(var(--pad), env(safe-area-inset-left));
+}
+.home-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }
 
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 52px;
+  gap: 16px;
+  min-height: 44px;
 }
-
 .wordmark {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 650;
-  font-size: 18px;
-  letter-spacing: -0.01em;
+  margin: 0 auto 0 0;
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
 }
-.wordmark img {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-}
-
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  min-width: 0;
 }
 
-.hero {
-  padding: 48px 0 28px;
+/* sync label, every state: a filled dot when synced, rings while waiting, a triangle when signed out */
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 14px;
 }
-.hero h1 {
-  margin: 0 0 6px;
-  font-size: clamp(26px, 4vw, 34px);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-weight: 650;
+.sync svg {
+  flex: none;
 }
-.hero p {
-  margin: 0 0 20px;
-  color: var(--muted);
+.sync-ok {
+  color: var(--forest);
+}
+.sync-busy {
+  color: var(--blue);
+}
+.sync-error {
+  color: var(--brick);
+}
+.sync-text {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* account button: the initial in a circle, and the name when there's room */
+.account-btn {
+  padding: 0 8px 0 4px;
+  border-color: transparent;
+  background: transparent;
+}
+.account-btn:hover {
+  border-color: transparent;
+  background: rgb(28 43 57 / 0.06);
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+}
+.account-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 999px) {
+  .account-name,
+  .account-btn .chevron {
+    display: none;
+  }
+  .account-btn {
+    width: 44px;
+    padding: 0;
+    border-radius: 22px;
+  }
 }
 
 /* search */
 
 .search {
   position: relative;
-  max-width: 640px;
+  z-index: 20;
+  max-width: 760px;
 }
 .search-field {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 56px;
-  padding: 0 16px;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
+  position: relative;
 }
-.search-field:focus-within {
-  border-color: var(--accent);
-}
-.search-field svg {
-  color: var(--muted);
-  flex: none;
+.search-field > svg {
+  position: absolute;
+  left: 18px;
+  top: 17px;
+  color: var(--ink-2);
+  pointer-events: none;
 }
 .search-field input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
+  width: 100%;
+  height: 56px;
+  padding: 0 56px 0 52px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
   outline: none;
-  background: transparent;
+  background: var(--surface);
+  color: var(--ink);
   font-size: 18px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+.search-field input::placeholder {
+  color: var(--ink-2);
+}
+.search-field input:focus,
+.search.open .search-field input {
+  border: 2px solid var(--blue);
+  padding-left: 51px;
+}
+.search-clear {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+/* Open: the list hangs from the field as one piece. */
+.search.open .search-field input {
+  border-radius: 8px 8px 0 0;
 }
 .search-results {
   position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
   left: 0;
   right: 0;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
-  max-height: min(60vh, 480px);
+  top: 56px;
+  max-height: min(62vh, 560px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 2px solid var(--blue);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 18px 40px rgb(28 43 57 / 0.18);
 }
-.search-results li {
+.list-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  cursor: pointer;
-}
-.search-results li[aria-selected="true"] {
-  background: var(--accent-soft);
-}
-.search-results .name {
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 20px 4px;
+  color: var(--ink-2);
+  font-size: 13px;
   font-weight: 600;
 }
-.search-results .meta {
-  color: var(--muted);
+.list-head.online {
+  margin-top: 6px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--contour);
+}
+.search-results > .list-head.online:first-child,
+.search-results > ul:empty + .list-head.online {
+  margin-top: 0;
+  border-top: 0;
+}
+.search-results ul,
+.online-results,
+.option-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One row of a place list. In the search list rows are flat; in a sheet they're bordered. */
+.opt {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 52px;
+  padding: 14px 20px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.opt .name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opt .meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
   font-size: 14px;
-  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.search-results .has-notes {
-  color: var(--accent);
+.opt .has-notes {
+  color: var(--blue);
+  font-weight: 500;
 }
-.search-empty {
-  padding: 12px;
-  color: var(--muted);
+.opt[aria-selected="true"] {
+  background: var(--select);
+}
+.opt:active {
+  background: var(--blue-wash);
+}
+.list-status {
+  margin: 0;
+  padding: 14px 20px;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.list-status strong {
+  display: block;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.list-credit {
+  margin: 0;
+  padding: 8px 20px 16px;
+  color: var(--contour);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 /* my notes */
@@ -262,29 +452,22 @@ input {
 .notes-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px 16px;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 28px 0 16px;
 }
-.notes-head h2 {
-  margin: 0;
-  font-size: 20px;
-  letter-spacing: -0.01em;
+.notes-head h1 {
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
 }
 .filters {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .chip {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 14px;
-  cursor: pointer;
+  border-radius: 22px;
 }
 .chip[aria-pressed="true"] {
   background: var(--ink);
@@ -292,14 +475,17 @@ input {
   color: #fff;
 }
 .chip .count {
-  margin-left: 6px;
-  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}
+.notes-new {
+  margin-left: auto;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 20px;
+  align-content: start;
 }
 .card {
   position: relative;
@@ -307,115 +493,167 @@ input {
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 4px;
   overflow: hidden;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 140ms var(--ease),
+    box-shadow 140ms var(--ease);
 }
 .card:hover {
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow);
+  border-color: var(--field);
+  box-shadow: 0 6px 18px rgb(28 43 57 / 0.08);
 }
 .card-open {
   display: flex;
+  flex: 1;
   flex-direction: column;
   padding: 0;
   border: 0;
   background: none;
+  color: inherit;
   text-align: left;
   cursor: pointer;
 }
+/* The thumbnail sits on map paper with a faint graticule; the picture's white drops out. */
 .card-thumb {
-  aspect-ratio: 4 / 3;
+  position: relative;
+  aspect-ratio: 8 / 5;
   width: 100%;
-  display: grid;
-  place-items: center;
-  background: #fbfaf7;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-soft);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(to right, var(--line-soft) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line-soft) 1px, transparent 1px);
+  background-size: 25% 25%;
+  background-position: -1px -1px;
+}
+.card-thumb img,
+.card-thumb .placeholder {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
 }
 .card-thumb img {
-  width: 100%;
-  height: 100%;
   object-fit: contain;
+  mix-blend-mode: multiply;
 }
 .card-thumb .placeholder {
-  color: var(--line-strong);
+  display: grid;
+  place-items: center;
+  color: var(--field);
 }
 .card-body {
-  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
+  padding: 12px 14px 14px;
 }
 .card-name {
-  font-weight: 600;
   overflow: hidden;
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.card-meta {
+.card-kind,
+.card-when {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-when {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
-  font-size: 13px;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
 }
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.card-when svg {
   flex: none;
-}
-.dot-ok {
-  background: var(--ok);
-}
-.dot-wait {
-  background: var(--wait);
 }
 .card-delete {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: rgb(255 255 255 / 0.92);
-  color: var(--muted);
-  cursor: pointer;
+  top: 8px;
+  right: 8px;
+  border-color: var(--line);
+  background: rgb(255 255 255 / 0.94);
+  color: var(--ink-2);
   opacity: 0;
-  transition: opacity 0.15s;
+  transition:
+    opacity 140ms var(--ease),
+    color 140ms var(--ease);
 }
 .card:hover .card-delete,
 .card-delete:focus-visible {
   opacity: 1;
 }
+.card-delete:hover {
+  border-color: var(--brick);
+  color: var(--brick);
+}
+/* No hover on a touch screen, so the delete button is always there. */
 @media (hover: none) {
   .card-delete {
     opacity: 1;
   }
 }
 
+/* loading: grey shapes where the cards will be */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sk {
+  border-radius: 4px;
+  background: var(--skeleton);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+/* empty: a first page starts with a search */
 .empty {
-  padding: 40px 24px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius);
-  color: var(--muted);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px 0 64px;
   text-align: center;
 }
-.empty strong {
-  display: block;
-  color: var(--ink);
-  margin-bottom: 4px;
+.empty h2 {
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.empty p {
+  max-width: 440px;
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+.empty-starts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }
 
-/* sync status */
-
-.sync {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* credits: the map sources stay visible */
+.credits {
+  margin: 8px calc(-1 * max(var(--pad), env(safe-area-inset-left))) 0;
+  padding: 12px max(var(--pad), env(safe-area-inset-left)) max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  color: var(--contour);
   font-size: 13px;
-  color: var(--muted);
+  line-height: 1.5;
 }
 
 /* menu */
@@ -427,74 +665,341 @@ input {
   position: absolute;
   z-index: 30;
   right: 0;
-  top: calc(100% + 6px);
-  min-width: 240px;
-  padding: 6px;
+  top: calc(100% + 8px);
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: var(--shadow);
+  box-shadow: 0 18px 40px rgb(28 43 57 / 0.18);
+  animation: rise 180ms var(--ease);
 }
-.menu-label {
-  padding: 8px 12px 6px;
-  color: var(--muted);
-  font-size: 13px;
+.menu-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 10px 16px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.menu-who strong {
   overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.menu-who span {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 14px;
   text-overflow: ellipsis;
 }
 .menu button {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
+  min-height: 48px;
+  padding: 0 16px;
   border: 0;
-  border-radius: 8px;
   background: none;
+  color: var(--ink);
+  font-size: 16px;
   text-align: left;
   cursor: pointer;
 }
 .menu button:hover {
-  background: rgb(0 0 0 / 0.04);
+  background: var(--select);
 }
 .menu hr {
   margin: 6px 0;
   border: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-soft);
 }
 
-/* ---------- sheet (confirm dialogs) ---------- */
+/* ---------- sheets (dialogs) ---------- */
 
 .sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgb(20 20 18 / 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, calc(env(safe-area-inset-bottom) + var(--kb))) max(16px, env(safe-area-inset-left));
+  background: rgb(28 43 57 / 0.42);
+  animation: fade 180ms var(--ease);
 }
 .sheet {
-  width: min(440px, 100%);
-  padding: 22px;
-  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 28px;
+  background: var(--sheet);
   border-radius: 16px;
-  box-shadow: 0 20px 60px rgb(0 0 0 / 0.25);
+  box-shadow: 0 24px 60px rgb(28 43 57 / 0.28);
+  animation: rise 220ms var(--ease);
 }
-.sheet h2 {
-  margin: 0 0 8px;
-  font-size: 19px;
+.sheet-wide {
+  width: min(580px, 100%);
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sheet-head h2 {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.sheet-head .btn-icon {
+  margin: -6px -10px -6px 0;
 }
 .sheet p {
-  margin: 0 0 8px;
-  color: var(--muted);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sheet-section h3 {
+  font-size: 15px;
+  font-weight: 600;
 }
 .sheet-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 12px;
+  padding-top: 4px;
+}
+/* A warning inside a sheet (notes that haven't synced). */
+.sheet-warn {
+  display: flex;
+  align-items: flex-start;
   gap: 10px;
-  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--contour-edge);
+  border-radius: 8px;
+  background: var(--contour-wash);
+}
+.sheet-warn svg {
+  flex: none;
+  color: var(--contour);
+}
+.sheet .sheet-warn p {
+  color: var(--contour-ink);
+}
+.sheet .credit {
+  color: var(--contour);
+  font-size: 13px;
+}
+/* iPad portrait: sheets slide up from the bottom, and sit above the keyboard when it's open. */
+@media (orientation: portrait) and (max-width: 1100px) {
+  .sheet-backdrop {
+    align-items: flex-end;
+    padding: max(48px, env(safe-area-inset-top)) 0 var(--kb);
+  }
+  .sheet,
+  .sheet-wide {
+    width: 100%;
+    border-radius: 16px 16px 0 0;
+    padding: 24px 32px calc(24px + env(safe-area-inset-bottom));
+    box-shadow: 0 -12px 40px rgb(28 43 57 / 0.22);
+  }
+}
+
+/* Rows in a sheet: places on the page, marked places. */
+.row-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* long addresses are cut, never pushed out of the sheet */
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 4px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 0;
+}
+.row-text strong,
+.row-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-text strong {
+  font-weight: 600;
+}
+.row-text span {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.row .btn-icon {
+  color: var(--ink-2);
+}
+.row .btn-icon:hover {
+  color: var(--brick);
+}
+/* An existing note on the place, to open instead of starting a new one. */
+.note-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.note-link:hover {
+  border-color: var(--blue);
+  background: var(--select);
+}
+.note-link .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-link .meta {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.note-link svg {
+  flex: none;
+  color: var(--ink-2);
+}
+/* Search results inside a sheet: bordered rows, the picked one outlined in blue. */
+.sheet .option-list,
+.sheet .online-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.sheet .opt {
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.sheet .opt .name {
+  font-size: 16px;
+}
+.sheet .opt svg {
+  flex: none;
+  color: var(--ink-2);
+}
+.sheet .opt[aria-selected="true"] {
+  padding: 0 13px;
+  border: 2px solid var(--blue);
+  background: var(--select);
+}
+.sheet .opt[aria-selected="true"] svg {
+  color: var(--blue);
+}
+.sheet .list-head {
+  padding: 4px 0 0;
+}
+.sheet .list-head.online {
+  margin: 0;
+  border: 0;
+}
+.sheet .list-status {
+  padding: 4px 0;
+}
+.sheet .list-credit {
+  padding: 0;
+}
+.place-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* fields */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 16px; /* 16px stops iOS from zooming into the field */
+  font-weight: 400;
+}
+.field input::placeholder {
+  color: var(--ink-2);
+}
+.field input:focus {
+  outline: none;
+  padding: 0 13px;
+  border: 2px solid var(--blue);
+}
+.field input[aria-invalid="true"] {
+  padding: 0 13px;
+  border: 2px solid var(--brick);
+}
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -10px 0 0;
+  color: var(--brick);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.field-error svg {
+  flex: none;
+  margin-top: 1px;
 }
 
 /* ---------- toast ---------- */
@@ -503,19 +1008,25 @@ input {
   position: fixed;
   z-index: 200;
   left: 50%;
-  bottom: max(20px, env(safe-area-inset-bottom));
+  bottom: max(24px, calc(env(safe-area-inset-bottom) + 12px));
   transform: translateX(-50%);
   display: grid;
   gap: 8px;
-  width: min(480px, calc(100% - 32px));
+  width: min(520px, calc(100% - 32px));
+  pointer-events: none;
 }
 .toast {
-  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-radius: 10px;
   background: var(--ink);
   color: #fff;
-  border-radius: 12px;
-  box-shadow: var(--shadow);
   font-size: 15px;
+  line-height: 1.4;
+  box-shadow: 0 10px 28px rgb(28 43 57 / 0.25);
+  animation: rise 220ms var(--ease);
 }
 
 /* ---------- map page ---------- */
@@ -526,66 +1037,125 @@ input {
   height: 100dvh;
   background: var(--surface);
 }
+/*
+ * One row in landscape: back, the note's name, then the tools.
+ * Under 1100 px (iPad portrait) the name gets a row of its own and the tools a second row.
+ */
 .toolbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(200px, 1fr) auto;
+  grid-template-areas: "back title tools";
   align-items: center;
-  gap: 8px;
-  min-height: 56px;
-  padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
-  padding-top: max(6px, env(safe-area-inset-top));
+  gap: 6px 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px
+    max(16px, env(safe-area-inset-left));
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+.toolbar .btn {
+  gap: 6px;
+  padding: 0 12px;
+}
+.toolbar .btn-icon {
+  padding: 0;
+}
+.toolbar-back {
+  grid-area: back;
 }
 .toolbar-title {
-  /* The name gets room first; the toolbar scrolls sideways before it gets squeezed. */
-  flex: 1 1 260px;
-  min-width: 180px;
-  margin-right: auto;
-  padding: 0 4px;
-  line-height: 1.25;
+  grid-area: title;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding-right: 8px;
+  cursor: text;
 }
-.toolbar-title h1 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 650;
-  white-space: nowrap;
+.toolbar-sub {
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-.toolbar-title span {
-  display: block;
-  overflow: hidden;
-  color: var(--muted);
+  color: var(--ink-2);
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.toolbar-group {
+.toolbar-tools {
+  grid-area: tools;
   display: flex;
-  gap: 6px;
-  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .toolbar-sep {
-  width: 1px;
-  align-self: stretch;
-  margin: 6px 2px;
-  background: var(--line);
   flex: none;
+  width: 1px;
+  height: 28px;
+  margin: 0 4px;
+  background: var(--line);
 }
-/* iPad portrait: SVG and Print keep only their icons, so the note name has room. */
-@media (max-width: 1100px) {
-  .toolbar .btn .label-extra {
+@media (max-width: 1099px) {
+  .toolbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "back title"
+      "tools tools";
+    padding-bottom: 10px;
+  }
+  .toolbar-tools {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  /* In portrait the last separator is only a spacer that pushes SVG and Print to the end. */
+  .toolbar-tools .toolbar-end {
+    margin-left: auto;
+    background: transparent;
+  }
+  .toolbar .tool-icon {
     display: none;
   }
 }
-@media (max-width: 760px) {
-  .toolbar .btn .label {
+/* Phones: the place and export tools keep only their icons. */
+@media (max-width: 600px) {
+  .toolbar .tool-icon {
+    display: inline;
+  }
+  .toolbar .tool-label {
     display: none;
   }
-  .toolbar .btn {
-    padding: 0 11px;
+  .toolbar .tool-place,
+  .toolbar .tool-export {
+    width: 44px;
+    padding: 0;
+  }
+}
+
+/* The note's name on a map page, editable where it stands. */
+.title-input {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-left: -7px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 21px; /* 16px or more stops iOS from zooming into the field */
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.title-input:hover {
+  border-color: var(--line);
+}
+.title-input:focus {
+  outline: none;
+  padding: 0 5px;
+  border: 2px solid var(--blue);
+  background: var(--surface);
+}
+@media (max-width: 1099px) {
+  .title-input {
+    font-size: 22px;
   }
 }
 
@@ -595,110 +1165,172 @@ input {
   min-height: 0;
 }
 
+/* "There's a newer outline": news about the map itself, in atlas blue. */
 .notice {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  gap: 8px 12px;
   flex-wrap: wrap;
-  padding: 8px 16px;
-  background: #fff8e6;
-  border-bottom: 1px solid #f1e1b5;
-  font-size: 14px;
+  padding: 6px max(16px, env(safe-area-inset-right)) 6px max(20px, env(safe-area-inset-left));
+  background: var(--select);
+  border-bottom: 1px solid var(--blue-edge);
+}
+.notice svg {
+  flex: none;
+  color: var(--blue);
+}
+.notice p {
+  flex: 1;
+  min-width: 240px;
+  margin: 0;
+  font-size: 15px;
 }
 
+/* Loading and error states, in place of a page. */
 .center-msg {
   display: grid;
   place-items: center;
   height: 100%;
   padding: 24px;
-  text-align: center;
-  color: var(--muted);
+  background: var(--paper);
 }
-.center-msg strong {
-  display: block;
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(440px, 100%);
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.panel-loading {
+  align-items: center;
+  text-align: center;
+}
+.panel-loading svg {
+  color: var(--blue);
+}
+.panel-loading .trace {
+  stroke-dasharray: 120;
+  animation: trace 1.6s var(--ease) infinite;
+}
+.panel h2 {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.panel p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.panel-loading p {
   color: var(--ink);
-  font-size: 18px;
-  margin-bottom: 6px;
+  font-size: 16px;
+}
+.panel > svg {
+  color: var(--ink-2);
+}
+.panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
 }
 
 /* ---------- login ---------- */
 
 .login {
-  display: grid;
-  place-items: center;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   min-height: 100%;
-  padding: 24px;
+  padding: max(40px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(40px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+.login-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .login-card {
-  width: min(420px, 100%);
-  padding: 28px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: min(440px, 100%);
+  padding: 36px 36px 28px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
+  border-radius: 4px;
+  box-shadow:
+    0 1px 0 var(--line),
+    0 18px 40px rgb(28 43 57 / 0.1);
 }
 .login-card h1 {
-  margin: 14px 0 4px;
-  font-size: 24px;
-  letter-spacing: -0.01em;
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.15;
 }
-.login-card > p {
-  margin: 0 0 20px;
-  color: var(--muted);
+.login-card .intro {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  line-height: 1.5;
 }
-.field {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 14px;
-  font-size: 14px;
-  font-weight: 500;
+.login-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
-.field input {
-  height: 46px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--surface);
-  font-size: 16px; /* 16px stops iOS from zooming into the field */
-}
-.field input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-.form-error {
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #fdecea;
-  color: var(--danger);
-  font-size: 14px;
+.login-card .btn {
+  min-height: 48px;
+  font-size: 16px;
 }
 .divider {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 18px 0;
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--ink-2);
+  font-size: 14px;
 }
 .divider::before,
 .divider::after {
   content: "";
   flex: 1;
-  border-top: 1px solid var(--line);
-}
-.full {
-  width: 100%;
+  height: 1px;
+  background: var(--line);
 }
 .login-foot {
-  margin-top: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.login-after {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 440px;
+  margin-top: 16px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
   text-align: center;
-  font-size: 14px;
-  color: var(--muted);
+}
+.login-after p {
+  margin: 0;
 }
 
-/* ---------- print (Print / PDF on a map page) ---------- */
+/* ---------- print (Print or PDF on a map page) ---------- */
 
 #print-root {
   display: none;
@@ -716,7 +1348,7 @@ input {
   }
   #print-root h1 {
     margin: 0 0 8mm;
-    font: 600 18pt var(--font);
+    font: 600 18pt var(--serif);
   }
   #print-root svg {
     display: block;
@@ -726,192 +1358,48 @@ input {
   }
 }
 
-/* ---------- notes on one place (pick sheet) and renaming ---------- */
+/* ---------- motion: short, and none for people who turn it off ---------- */
 
-.note-list {
-  display: grid;
-  gap: 6px;
-  max-height: 40vh;
-  margin: 4px 0 16px;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
-.note-list button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
-.note-list button:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
 }
-.note-list .name {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@keyframes trace {
+  from {
+    stroke-dashoffset: 120;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
-.note-list .meta {
-  flex: none;
-  color: var(--muted);
-  font-size: 13px;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
 }
 
-.title-input {
-  display: block;
-  width: 100%;
-  height: 32px;
-  margin: 0 0 1px -9px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  font-size: 17px; /* 16px or more stops iOS from zooming into the field */
-  font-weight: 650;
-  text-overflow: ellipsis;
-}
-.title-input:hover {
-  border-color: var(--line-strong);
-}
-.title-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  background: var(--surface);
-  font-weight: 500;
-}
-
-.credits {
-  margin: 40px 0 8px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* ---------- places found online (search box and Mark a place) ---------- */
-
-.search-results ul,
-.online-results {
+/* A Google sign-in error sits at the top of the card, not under a field. */
+.login-card .form-error {
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.online-results {
-  border-top: 1px solid var(--line);
-  margin-top: 4px;
-  padding-top: 4px;
-}
-.sheet .online-results {
-  max-height: 40vh;
-  overflow-y: auto;
-  border-top: 0;
-}
-.online-results li {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  cursor: pointer;
-}
-.online-results li[aria-selected="true"],
-.sheet .online-results li:hover {
-  background: var(--accent-soft);
-}
-.online-results svg {
-  flex: none;
-  align-self: center;
-  color: var(--muted);
-}
-.online-results .name {
-  font-weight: 600;
-}
-.online-results .meta {
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 14px;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.online-status {
-  padding: 10px 12px;
-  color: var(--muted);
-  font-size: 14px;
-}
-.online-credit {
-  padding: 4px 12px 2px;
-  color: var(--muted);
-  font-size: 11px;
 }
 
-/* ---------- several places on one page ---------- */
-
-.chosen-places {
-  display: grid;
-  gap: 6px;
-  margin: 4px 0 12px;
-  padding: 0;
-  list-style: none;
-}
-.chosen-places li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 8px 8px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--surface);
-}
-.chosen-places .name {
-  font-weight: 600;
-}
-.chosen-places .meta {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chosen-places button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-left: auto;
-  flex: none;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.chosen-places button:hover {
-  background: var(--accent-soft);
-  color: var(--ink);
-}
-.add-place {
-  margin: 0 0 14px;
-}
-.place-picker {
-  margin-bottom: 12px;
-}
-.place-picker .field {
-  margin-bottom: 6px;
-}
-.local-results {
-  border-top: 0;
-  margin-top: 0;
-  padding-top: 0;
+/* While a sheet is open its buttons are at the bottom (in portrait), so toasts move to the top. */
+body:has(.sheet-backdrop) .toasts {
+  top: max(24px, calc(env(safe-area-inset-top) + 12px));
+  bottom: auto;
 }

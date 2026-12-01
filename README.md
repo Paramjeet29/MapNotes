@@ -50,7 +50,7 @@ Nothing secret is in the code. Every value below is a placeholder until you add 
 | `npx wrangler secret put GEOAPIFY_API_KEY` | free key from geoapify.com (optional) | Searching places that aren't built in (cities, lakes, other countries' provinces) and "Mark a place" |
 | `.dev.vars` (copy `.dev.vars.example`) | the same, for local dev | `wrangler dev` |
 | `.env` → `DATABASE_URL`, `APP_USER_PASSWORD` | owner connection string, app_user's password | `npm run db:migrate` |
-| `.env` → `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` | Neon **dev branch**, as app_user | Local database for `wrangler dev` |
+| `.dev.vars` → `DEV_DATABASE_URL` | Neon **dev branch**, as app_user | The database for `npm run dev` |
 | `web/.env` (copy `web/.env.example`) | optional `VITE_MAPS_BASE_URL` | Serving map data from elsewhere |
 
 Without Google keys, sign-in is email and password only; the Google button says it isn't set up.
@@ -91,14 +91,16 @@ committed; delete the folder to start fresh), applies any new migration, builds 
 Worker. No Neon account needed. Ctrl+C stops everything. `npm run dev:local -- --no-build` skips the build.
 
 **Against a Neon dev branch** (closer to production): in Neon create a `dev` branch from `production`,
-run `npm run db:migrate` with `.env`'s `DATABASE_URL` set to that branch's owner string, then:
+run `npm run db:migrate` with `.env`'s `DATABASE_URL` set to that branch's owner string, then put the
+branch's **app_user** connection string in `.dev.vars` once:
 
-```powershell
-$env:CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = "postgresql://app_user:PASSWORD@DEV-BRANCH-HOST/neondb?sslmode=require"
-npm run dev
+```
+DEV_DATABASE_URL="postgresql://app_user:PASSWORD@DEV-BRANCH-HOST/neondb?sslmode=require"
 ```
 
-(Set it in the shell: once `.dev.vars` exists, wrangler doesn't read `.env` for the Worker's settings.)
+From then on `npm run dev` is the only command: it builds the app and starts the Worker on
+http://localhost:8787, with that address standing in for Hyperdrive (which only exists on Cloudflare).
+`npm run dev -- --no-build` skips the build. Never point it at the production branch.
 
 **Hot reload for screen work:** keep either of the above running and, in a second window, run
 `npm run dev:web`, then use http://localhost:5173. It forwards `/api` to 8787.

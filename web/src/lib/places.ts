@@ -114,6 +114,12 @@ export function placeSubtitle(p: Pick<Place, "type" | "parent" | "kind">): strin
   return p.parent ? `${what} · ${p.parent}` : what;
 }
 
+/** What a place is, said as a short phrase: "State in India", "District in Rajasthan", "Country". */
+export function placeKind(p: Pick<Place, "type" | "parent" | "kind">): string {
+  const what = p.kind ?? TYPE_LABEL[p.type];
+  return p.parent ? `${what} in ${p.parent}` : what;
+}
+
 /**
  * The places whose names go on this place's page: countries on the World and a continent,
  * states or provinces on a country, districts on an Indian state.

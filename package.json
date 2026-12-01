@@ -6,7 +6,7 @@
     "web"
   ],
   "scripts": {
-    "dev": "npm run build -w web && wrangler dev",
+    "dev": "node scripts/dev.mjs",
     "dev:local": "node scripts/dev-local.mjs",
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web",

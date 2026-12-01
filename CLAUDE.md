@@ -36,6 +36,7 @@ wrangler.jsonc  one Worker serves the app files and /api on the same origin
 **npm only.** Run from **PowerShell with `D:\`** (Git Bash's `/d/` paths can break vitest).
 
 ```powershell
+npm run dev              # build + Worker on :8787 against the Neon dev branch in .dev.vars (DEV_DATABASE_URL)
 npm run dev:local        # everything on this PC: local Postgres (.local-db/) + build + Worker on :8787
 npm run dev:web          # hot reload on :5173, /api forwarded to :8787 (run alongside dev:local)
 npm test                 # Worker tests (test/) + app tests (web/src/**/*.test.ts)

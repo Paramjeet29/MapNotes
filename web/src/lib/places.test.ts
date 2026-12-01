@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { innerLinesName, labelPlaces, norm, placeSubtitle, searchPlaces, type Place } from "./places";
+import { innerLinesName, labelPlaces, norm, placeKind, placeSubtitle, searchPlaces, type Place } from "./places";
 
 // The real search list, straight from the prepared map data.
 const all: Place[] = JSON.parse(
@@ -100,6 +100,12 @@ describe("helpers", () => {
     expect(placeSubtitle(top("china")!)).toBe("Country");
     expect(placeSubtitle(top("asia")!)).toBe("Continent");
     expect(placeSubtitle({ type: "state", parent: "Pakistan", kind: "Province" })).toBe("Province · Pakistan");
+  });
+
+  it("kinds read like a phrase: District in Rajasthan", () => {
+    expect(placeKind(top("jaipur")!)).toBe("District in Rajasthan");
+    expect(placeKind(top("china")!)).toBe("Country");
+    expect(placeKind({ type: "state", parent: "Pakistan", kind: "Province" })).toBe("Province in Pakistan");
   });
 
   it("names on India are the 36 states and UTs; on Rajasthan its 41 districts", () => {

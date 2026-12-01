@@ -24,18 +24,32 @@ import type { Projection } from "../lib/projection";
 import {
   isMapElement,
   mapData,
+  pagePins,
   pageProjection,
+  removePin,
+  removePlaceParts,
   replaceMapElements,
   roleState,
   setRoleVisible,
+  swapLabels,
+  type PinMark,
 } from "../lib/mapElements";
-import { innerLinesName, labelPlaces, placeSubtitle, placeVersion, type Place, type PlaceType } from "../lib/places";
-import { addPlacesToPage, loadLivePage, loadThumb, renamePage, savePage, saveThumb } from "../lib/storage";
+import { innerLinesName, labelPlaces, placeKind, placeVersion, type Place, type PlaceType } from "../lib/places";
+import { nameWithout } from "../lib/notes";
+import {
+  addPlacesToPage,
+  loadLivePage,
+  loadThumb,
+  removePlaceFromPage,
+  renamePage,
+  savePage,
+  saveThumb,
+} from "../lib/storage";
 import { scheduleSync } from "../lib/sync";
-import { AddPlaceSheet } from "./AddPlaceSheet";
+import { AddPlaceSheet, type PagePlaceRow } from "./AddPlaceSheet";
 import { MarkSheet } from "./MarkSheet";
 import { Toolbar } from "./Toolbar";
-import { Sheet, toast } from "./ui";
+import { ErrorPanel, Icon, Loading, Sheet, toast } from "./ui";
 
 /**
  * id is the note's; placeId, name, type and parent are the place it's drawn on (the main one).
@@ -179,23 +193,24 @@ export default function MapPage(props: { id: string; places: Place[] | null; pla
   }, [props.id, props.places, props.placesError]);
 
   if (load.status === "loading") {
-    return (
-      <div className="center-msg">
-        <div>Opening {place?.name ?? "your note"}…</div>
-      </div>
-    );
+    return <Loading text={`Opening ${place?.name ?? "your note"}…`} />;
   }
   if (load.status === "error") {
+    const offline = !navigator.onLine;
     return (
-      <div className="center-msg">
-        <div>
-          <strong>Can't open this page</strong>
-          <p>{load.message}</p>
-          <a className="btn" href="#/">
-            Back to My Notes
-          </a>
-        </div>
-      </div>
+      <ErrorPanel
+        title={offline ? "This map isn't on this device yet" : "This page didn't open"}
+        message={load.message}
+        offline={offline}
+      >
+        <a className="btn" href="#/">
+          Back to My notes
+        </a>
+        {/* Starting over reads the note and its map again, now the connection may be back. */}
+        <button className="btn btn-primary" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </ErrorPanel>
     );
   }
   return <Editor key={load.meta.id} {...load} place={place} places={props.places} />;
@@ -233,6 +248,12 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
   const [title, setTitle] = useState(meta.title);
   const [name, setName] = useState(meta.name);
   const [pageIds, setPageIds] = useState(meta.places);
+  const [noticeHidden, setNoticeHidden] = useState(false);
+  // Taking a place or a mark off asks first; Cancel goes back to the sheet it came from.
+  const [removing, setRemoving] = useState<{ kind: "place"; row: PagePlaceRow } | { kind: "pin"; mark: PinMark } | null>(
+    null,
+  );
+  const [marks, setMarks] = useState<PinMark[]>([]);
 
   // The built-in places on this page (online ones have no entry in the place list).
   const pagePlaces = pageIds.flatMap((id) => props.places?.find((p) => p.id === id) ?? []);
@@ -466,7 +487,7 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
         // A single spot: marked with a pin, and the page grows to show it.
         apply([...all(), ...pinElements(proj, [r.pin], Infinity).elements]);
         requestAnimationFrame(() => apiRef.current && fit(apiRef.current));
-        toast(`Marked ${r.pin.name}. Move or erase it like anything you write.`);
+        toast(`Marked ${r.pin.name}. Move it like anything you write, or take it off from Mark a place.`);
         return;
       }
       const { elements } = outlineFromParts([{ placeId: r.placeId, fc: r.fc, region: r.region }], proj);
@@ -533,8 +554,64 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
       return;
     }
     apply([...all(), ...elements]);
-    toast(`Marked ${p.name}. Move or erase it like anything you write.`);
+    toast(`Marked ${p.name}. Move it like anything you write, or take it off from Mark a place.`);
   };
+
+  const openMarks = () => {
+    setMarks(pagePins(all()));
+    setMarking(true);
+  };
+
+  /** Takes a marked place off: its dot and its name. */
+  const removeMark = (mark: PinMark) => {
+    setRemoving(null);
+    apply(removePin(all(), mark.group));
+    toast(`Removed the ${mark.name} mark.`);
+  };
+
+  /**
+   * Takes one place off a combined page: its outline and lines go, everything written stays.
+   * Names belong to the whole page, so they're redrawn for the places that remain.
+   */
+  const removePlace = async (row: PagePlaceRow) => {
+    setRemoving(null);
+    if (pageIds.length < 2) return;
+    setBusy("remove");
+    try {
+      await flush();
+      let els = removePlaceParts(all(), row.id);
+      if (roleState(els, "label").present) {
+        const proj = pageProjection(els);
+        const stay = nameSources.filter((p) => p.id !== row.id);
+        els = swapLabels(els, proj && stay.length ? (await namesFor(proj, stay)).elements : []);
+      }
+      const nameOf = (id: string) => props.places?.find((p) => p.id === id)?.name;
+      const typeOf = (id: string): PlaceType => props.places?.find((p) => p.id === id)?.type ?? "place";
+      const page = await removePlaceFromPage(meta.id, row.id, nameWithout(name, pageIds, row.id, nameOf), typeOf);
+      if (page) {
+        setPageIds(page.places ?? [page.placeId]);
+        setName(page.name);
+        setTitle(page.title);
+      }
+      apply(els);
+      requestAnimationFrame(() => apiRef.current && fit(apiRef.current));
+      scheduleSync();
+      toast(`Removed ${row.name} from this page. Everything you wrote stays where it was.`);
+    } catch {
+      toast(`${row.name} couldn't be removed. Check your connection and try again.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // The places on this page as the Add a place sheet lists them. An online place has no entry
+  // in the place list, so its name comes from the page's own name ("Rajasthan + Sambhar Lake").
+  const nameParts = name.split(" + ");
+  const onPage: PagePlaceRow[] = pageIds.map((id, i) => {
+    const p = props.places?.find((x) => x.id === id);
+    if (p) return { id, name: p.name, kind: placeKind(p) };
+    return { id, name: nameParts.length === pageIds.length ? nameParts[i] : "A place found online", kind: "Found online" };
+  });
 
   // The thin lines inside: one name if every place calls them the same, else a general one.
   const innerNames = [
@@ -544,21 +621,25 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
   ].filter(Boolean) as string[];
   const innerName = innerNames.length === 1 ? innerNames[0] : innerNames.length ? "Border lines" : null;
   const combined = pageIds.length > 1;
-  const placeLine = combined
-    ? `${pageIds.length} places`
-    : placeSubtitle({ type: meta.type, parent: props.place?.parent ?? meta.parent, kind: props.place?.kind });
+  // The line under the name says which place the page is on: "State in India", or with a note
+  // of its own name, "Rajasthan, state in India". The main place is the first one on the page.
+  const main = props.places?.find((p) => p.id === pageIds[0]);
+  const kind = placeKind(main ?? { type: meta.type, parent: meta.parent });
+  const subtitle =
+    combined ? (title === name ? `${pageIds.length} places on one page` : `${name}, ${pageIds.length} places`)
+    // An online place's name already says where it is ("Amsterdam, North Holland, Netherlands").
+    : !main && meta.type === "place" ? name
+    : title === name ? kind
+    : `${name}, ${kind.charAt(0).toLowerCase()}${kind.slice(1)}`;
+  const outlineOf = combined ? "a place on this page" : name;
 
   return (
     <div className="page">
       <Toolbar
         title={title}
-        subtitle={
-          // An online place's name already says where it is ("Amsterdam, North Holland, Netherlands");
-          // a note with its own name also says which place it's on.
-          meta.type === "place" && !combined ? name : title === name ? placeLine : `${name} · ${placeLine}`
-        }
+        subtitle={subtitle}
         onAddPlace={() => setAdding(true)}
-        onMark={() => setMarking(true)}
+        onMark={openMarks}
         onRename={(t) => void rename(t)}
         busy={busy}
         inner={innerName && roles.inner.present ? { label: innerName, ...roles.inner, onToggle: toggleInner } : null}
@@ -571,10 +652,14 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
         onPrint={() => void onPrint()}
       />
 
-      {outdated && (
-        <div className="notice">
-          <span>There's a newer outline for {combined ? "a place on this page" : name}.</span>
-          <button className="btn btn-sm" onClick={() => setConfirmUpdate(true)}>
+      {outdated && !noticeHidden && (
+        <div className="notice" role="status">
+          <Icon name="refresh" />
+          <p>There's a newer outline for {outlineOf}. Your notes stay where they are.</p>
+          <button className="btn btn-quiet" onClick={() => setNoticeHidden(true)}>
+            Not now
+          </button>
+          <button className="btn" onClick={() => setConfirmUpdate(true)}>
             Update outline
           </button>
         </div>
@@ -605,13 +690,61 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
       {adding && (
         <AddPlaceSheet
           places={props.places}
-          exclude={pageIds}
+          onPage={onPage}
           onPick={(c) => void addPlace(c)}
+          onRemove={(row) => {
+            setAdding(false);
+            setRemoving({ kind: "place", row });
+          }}
           onCancel={() => setAdding(false)}
         />
       )}
 
-      {marking && <MarkSheet onPick={markPlace} onCancel={() => setMarking(false)} />}
+      {marking && (
+        <MarkSheet
+          marks={marks}
+          onPick={markPlace}
+          onRemove={(mark) => {
+            setMarking(false);
+            setRemoving({ kind: "pin", mark });
+          }}
+          onCancel={() => setMarking(false)}
+        />
+      )}
+
+      {removing?.kind === "place" && (
+        <Sheet
+          title={`Remove ${removing.row.name} from this page?`}
+          confirmLabel="Remove place"
+          danger
+          busy={busy === "remove"}
+          onConfirm={() => void removePlace(removing.row)}
+          onCancel={() => {
+            setRemoving(null);
+            setAdding(true);
+          }}
+        >
+          <p>
+            Its outline and its lines come off this page. Everything you've written stays where it is, so check
+            anything you wrote about {removing.row.name}.
+          </p>
+        </Sheet>
+      )}
+
+      {removing?.kind === "pin" && (
+        <Sheet
+          title={`Remove the ${removing.mark.name} mark?`}
+          confirmLabel="Remove mark"
+          danger
+          onConfirm={() => removeMark(removing.mark)}
+          onCancel={() => {
+            setRemoving(null);
+            openMarks();
+          }}
+        >
+          <p>The dot and its name come off the map. Nothing else on the page changes.</p>
+        </Sheet>
+      )}
 
       {confirmUpdate && (
         <Sheet
@@ -622,8 +755,8 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
           onCancel={() => setConfirmUpdate(false)}
         >
           <p>
-            The borders are redrawn from the newer map data. Your notes stay where they are, but a border may move
-            slightly, so check anything you wrote right on a line.
+            The borders and lines are redrawn from the newer map data. Your writing and marks stay where they are, but
+            a border may move slightly, so check anything you wrote right on a line.
           </p>
         </Sheet>
       )}

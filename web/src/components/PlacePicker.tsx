@@ -1,18 +1,21 @@
 import { useMemo, useState } from "react";
 import { useOnlineSearch } from "../hooks/useOnlineSearch";
-import type { PlaceChoice } from "../lib/choices";
-import { norm, placeSubtitle, searchPlaces, type Place } from "../lib/places";
+import { choiceId, type PlaceChoice } from "../lib/choices";
+import { norm, placeKind, searchPlaces, type Place } from "../lib/places";
 import { OnlineResults } from "./MarkSheet";
 import { Icon } from "./ui";
 
 /**
  * Search for one more place inside a sheet: built-in places first, then places found online.
- * exclude: ids already chosen, left out of the list.
+ * exclude: ids already chosen, left out of the list. selected: the row picked so far, when the
+ * sheet asks to confirm with a button (Add a place) rather than taking a tap as the choice.
  */
 export function PlacePicker(props: {
   places: Place[] | null;
   exclude: string[];
   onPick: (c: PlaceChoice) => void;
+  selected?: PlaceChoice | null;
+  label?: string;
   placeholder?: string;
 }) {
   const [q, setQ] = useState("");
@@ -33,12 +36,14 @@ export function PlacePicker(props: {
           ),
         }
       : search;
+  const selectedId = props.selected ? choiceId(props.selected) : null;
 
   return (
     <div className="place-picker">
       <label className="field">
-        <span className="sr-only">Place to add</span>
+        {props.label ?? "Place"}
         <input
+          type="search"
           autoFocus
           value={q}
           placeholder={props.placeholder ?? "Pakistan, Gujarat, Asia, Kyoto…"}
@@ -56,17 +61,29 @@ export function PlacePicker(props: {
         />
       </label>
       {local.length > 0 && (
-        <ul className="online-results local-results" role="listbox" aria-label="Places on this device">
+        <ul className="option-list" role="listbox" aria-label="Places in Map Notes">
           {local.map((p) => (
-            <li key={p.id} role="option" aria-selected={false} onClick={() => props.onPick({ kind: "built-in", place: p })}>
-              <Icon name="map" size={16} />
+            <li
+              key={p.id}
+              className="opt"
+              role="option"
+              aria-selected={selectedId === p.id}
+              onClick={() => props.onPick({ kind: "built-in", place: p })}
+            >
+              <Icon name="map" />
               <span className="name">{p.name}</span>
-              <span className="meta">{placeSubtitle(p)}</span>
+              <span className="meta">{placeKind(p)}</span>
             </li>
           ))}
         </ul>
       )}
-      <OnlineResults search={online} onPick={(p) => props.onPick({ kind: "online", place: p })} />
+      <OnlineResults
+        search={online}
+        onPick={(p) => props.onPick({ kind: "online", place: p })}
+        selectedId={props.selected?.kind === "online" ? props.selected.place.id : undefined}
+        icon="globe"
+        heading={local.length > 0}
+      />
     </div>
   );
 }
