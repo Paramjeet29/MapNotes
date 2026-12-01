@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mapnotes",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"], // needed by pg and Better Auth
+
+  // One Worker serves the built app and /api on the same domain, so login cookies
+  // work in iPad Safari and there is no CORS to get wrong.
+  "assets": {
+    "directory": "./web/dist/",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Fill in the id printed by `npx wrangler hyperdrive create` (README, step 3).
+  // For local dev, set CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env instead.
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "f7d97da46ea94edea870f008fd1da9b7" }
+  ],
+
+  // Counted across every Worker instance (in-memory limits wouldn't be).
+  // The period can only be 10 or 60 seconds; namespace ids are any number unique in your account.
+  "ratelimits": [
+    { "name": "API_LIMIT", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } },
+    { "name": "LOGIN_LIMIT", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
+  ],
+
+  // The public address of the app. Change it to your custom domain once it's added.
+  // Local dev overrides it in .dev.vars.
+  "vars": { "BETTER_AUTH_URL": "https://mapnotes.paramjeetxapp.workers.dev" },
+
+  "observability": { "enabled": true }
+}

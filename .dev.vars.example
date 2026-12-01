@@ -1,0 +1,17 @@
+# Local secrets for `npx wrangler dev`. Copy to .dev.vars (never commit it).
+# In production these are set with `npx wrangler secret put NAME` instead.
+
+# Where the app runs locally (wrangler dev serves app + API here).
+BETTER_AUTH_URL=http://localhost:8787
+
+# Extra origins allowed to call the API, comma separated. The Vite dev server
+# (npm run dev:web, proxying /api) runs on 5173.
+TRUSTED_ORIGINS=http://localhost:5173
+
+# Random 32+ byte secret. Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+
+# Google sign-in (optional; leave empty to use email and password only).
+# Google Cloud Console redirect URL: http://localhost:8787/api/auth/callback/google
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

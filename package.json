@@ -1,0 +1,40 @@
+{
+  "name": "map-notes",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm run build -w web && wrangler dev",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck -w web",
+    "test": "vitest run && npm test -w web",
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
+    "types": "wrangler types --env-interface Env worker/worker-configuration.d.ts",
+    "auth:generate": "npx @better-auth/cli generate --config worker/auth.cli.ts --output migrations/0001_auth.generated.sql"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.29",
+    "hono": "^4.13.23",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/pg": "^8.15.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.1"
+  },
+  "allowScripts": {
+    "workerd@1.20261127.1": true,
+    "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

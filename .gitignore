@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.wrangler/
+
+# secrets
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+
+# copied in by web/scripts/copy-assets.mjs on every dev/build
+web/public/maps/
+web/public/fonts/
+
+*.log
+.DS_Store

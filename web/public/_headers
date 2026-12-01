@@ -1,0 +1,25 @@
+# Headers for the static files (Cloudflare serves these without running the Worker).
+# The API sets its own headers in worker/index.ts.
+
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# Built files have a content hash in their name, so they never change.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Map data: a day in the browser, then check for a newer copy.
+/maps/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# The service worker must always be checked for updates.
+/sw.js
+  Cache-Control: no-cache

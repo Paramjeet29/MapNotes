@@ -1,0 +1,17 @@
+{
+  // The Worker (API). The app has its own tsconfig in web/.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "esModuleInterop": true
+  },
+  "include": ["worker/**/*.ts"],
+  "exclude": ["worker/auth.cli.ts"]
+}
