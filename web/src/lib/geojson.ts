@@ -1,5 +1,5 @@
 // Reading the outline files. Pure functions only (no Excalidraw), so they are easy to test.
-import { fitProjection, project, type Projection } from "./projection";
+import { fitProjection, project, type Projection, type ProjectionKind } from "./projection";
 
 type Position = number[];
 type Geometry =
@@ -7,13 +7,19 @@ type Geometry =
   | { type: "MultiPolygon"; coordinates: Position[][][] }
   | { type: "LineString"; coordinates: Position[] }
   | { type: "MultiLineString"; coordinates: Position[][] }
+  | { type: "Point"; coordinates: Position }
   | { type: string; coordinates: unknown };
 
 export type FeatureRole = "outline" | "inner";
 
 export type PlaceFile = {
   type: "FeatureCollection";
-  features: { type: "Feature"; properties: { role?: string; name?: string }; geometry: Geometry | null }[];
+  features: {
+    type: "Feature";
+    /** Label points also carry the named place's id and its biggest piece's area in square degrees. */
+    properties: { role?: string; name?: string; id?: string; area?: number };
+    geometry: Geometry | null;
+  }[];
 };
 
 export type Ring = {
@@ -42,8 +48,38 @@ function* positions(fc: PlaceFile): Generator<Position> {
   }
 }
 
-export function projectionFor(fc: PlaceFile): Projection {
-  return fitProjection(positions(fc), SIZE);
+export function projectionFor(fc: PlaceFile, opts?: { kind?: ProjectionKind; wrap?: boolean }): Projection {
+  return fitProjection(positions(fc), SIZE, opts);
+}
+
+export type LabelSpot = { name: string; x: number; y: number; size: number };
+
+/** Bigger places get bigger names, within reason. pxArea is the place's main piece on the page. */
+export const labelSize = (pxArea: number) => Math.max(8, Math.min(18, Math.sqrt(pxArea) / 9));
+
+/**
+ * Names stored in a place file (the World, continents, countries): where each goes on the
+ * page and how big. Places too small to hold a name at this scale are left out; their own
+ * continent or country page names them.
+ */
+export function labelSpots(fc: PlaceFile, proj: Projection): LabelSpot[] {
+  const out: LabelSpot[] = [];
+  for (const f of fc.features) {
+    const g = f.geometry;
+    if (f.properties?.role !== "label" || g?.type !== "Point" || !f.properties.name) continue;
+    const [lon, lat] = g.coordinates as Position;
+    const [x, y] = project(proj, lon, lat);
+    // How many page units one degree is here, across and down.
+    const d = 0.05;
+    const [xa] = project(proj, lon - d, lat);
+    const [xb] = project(proj, lon + d, lat);
+    const [, ya] = project(proj, lon, Math.max(-89.9, lat - d));
+    const [, yb] = project(proj, lon, Math.min(89.9, lat + d));
+    const pxArea = (f.properties.area ?? 0) * (Math.abs(xb - xa) / (2 * d)) * (Math.abs(yb - ya) / (2 * d));
+    if (Math.sqrt(pxArea) < 5) continue;
+    out.push({ name: f.properties.name, x, y, size: labelSize(pxArea) });
+  }
+  return out;
 }
 
 /** Every ring and line of a place file, projected, ready to become line elements. */
@@ -111,4 +147,30 @@ export function largestPolygon(fc: PlaceFile, proj: Projection): [number, number
     }
   }
   return best;
+}
+
+function inRing(lon: number, lat: number, r: Position[]) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i];
+    const [xj, yj] = r[j];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** True when the point (longitude, latitude) is inside the place's outline. */
+export function containsPoint(fc: PlaceFile, lon: number, lat: number): boolean {
+  for (const f of fc.features) {
+    const g = f.geometry;
+    if (!g || f.properties?.role === "inner" || f.properties?.role === "label") continue;
+    const polys =
+      g.type === "Polygon" ? [g.coordinates as Position[][]]
+      : g.type === "MultiPolygon" ? (g.coordinates as Position[][][])
+      : [];
+    for (const poly of polys) {
+      if (inRing(lon, lat, poly[0]) && !poly.slice(1).some((h) => inRing(lon, lat, h))) return true;
+    }
+  }
+  return false;
 }

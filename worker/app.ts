@@ -4,10 +4,13 @@ import { secureHeaders } from "hono/secure-headers";
 import type { AuthLike } from "./auth";
 import type { Db } from "./db";
 import { pages, type AppEnv } from "./pages";
+import { placesRoutes } from "./places";
 
 export type Deps = {
   getPool(env: Env): Db;
   getAuth(env: Env, pool: Db): AuthLike;
+  /** For calls to the place-search service; tests pass a fake. */
+  fetch?: typeof fetch;
 };
 
 /** Max size of one saved page (outline + notes + pasted images). */
@@ -62,6 +65,9 @@ export function createApp(deps: Deps) {
     bodyLimit({ maxSize: MAX_PAGE_BYTES, onError: (c) => c.json({ error: "too large" }, 413) }),
   );
   app.route("/api/pages", pages);
+
+  // Online place search: no sign-in needed (guests plan too), limited per address.
+  app.route("/api/places", placesRoutes(deps.fetch ?? ((...a) => fetch(...a))));
 
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 

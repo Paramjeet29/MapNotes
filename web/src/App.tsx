@@ -88,7 +88,7 @@ export function App() {
       {route.name === "login" && <Login remembered={account} />}
       {route.name === "page" && (
         <Suspense fallback={<div className="center-msg">Opening the editor…</div>}>
-          <MapPage placeId={route.placeId} places={places} placesError={placesError} />
+          <MapPage id={route.id} places={places} placesError={placesError} />
         </Suspense>
       )}
       <Toasts />

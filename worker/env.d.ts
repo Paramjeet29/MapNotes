@@ -5,6 +5,7 @@ interface Env {
   HYPERDRIVE: Hyperdrive;
   API_LIMIT: RateLimit;
   LOGIN_LIMIT: RateLimit;
+  SEARCH_LIMIT: RateLimit;
 
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
@@ -12,4 +13,6 @@ interface Env {
   TRUSTED_ORIGINS?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Online place search (geoapify.com). Without it, search finds only the built-in places. */
+  GEOAPIFY_API_KEY?: string;
 }

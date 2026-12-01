@@ -15,3 +15,7 @@ BETTER_AUTH_SECRET=
 # Google Cloud Console redirect URL: http://localhost:8787/api/auth/callback/google
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+
+# Online place search (cities, lakes, other countries' provinces…). Free key from geoapify.com
+# (3,000 requests a day). Leave empty and search finds only the built-in places.
+GEOAPIFY_API_KEY=

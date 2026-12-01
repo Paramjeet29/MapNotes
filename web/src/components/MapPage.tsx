@@ -14,9 +14,10 @@ import type {
   ExcalidrawInitialDataState,
 } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DATA_VERSION } from "../lib/config";
 import { downloadSvg, pageThumb, printPage } from "../lib/exporter";
-import { labelElements, outlineElements } from "../lib/geo";
+import { labelElements, outlineElements, outlineFromFile, pinElements } from "../lib/geo";
+import type { OnlinePlace } from "../lib/online";
+import type { Projection } from "../lib/projection";
 import {
   isMapElement,
   pageProjection,
@@ -24,105 +25,124 @@ import {
   roleState,
   setRoleVisible,
 } from "../lib/mapElements";
-import { innerLinesName, labelPlaces, placeSubtitle, type Place, type PlaceType } from "../lib/places";
-import { loadLivePage, loadThumb, savePage, saveThumb } from "../lib/storage";
+import { innerLinesName, labelPlaces, placeSubtitle, placeVersion, type Place, type PlaceType } from "../lib/places";
+import { loadLivePage, loadThumb, renamePage, savePage, saveThumb } from "../lib/storage";
 import { scheduleSync } from "../lib/sync";
+import { MarkSheet } from "./MarkSheet";
 import { Toolbar } from "./Toolbar";
 import { Sheet, toast } from "./ui";
 
-type Meta = { id: string; name: string; type: PlaceType; parent: string | null };
+/** id is the note's; placeId, name, type and parent are the place it's drawn on. */
+type Meta = { id: string; placeId: string; title: string; name: string; type: PlaceType; parent: string | null };
 
 type Ready = {
   meta: Meta;
   initial: ExcalidrawInitialDataState;
-  isNew: boolean;
   dataVersion: string;
+  /** Save as soon as the page is drawn, without waiting for a stroke. */
+  saveOnOpen?: boolean;
 };
 
 type Load = { status: "loading" } | { status: "error"; message: string } | ({ status: "ready" } & Ready);
 
-/** Picks the saved page if there is one, else draws a fresh outline. */
-export default function MapPage(props: { placeId: string; places: Place[] | null; placesError: boolean }) {
+/** Opens a note: its saved drawing, or for a new note, a fresh outline of its place. */
+export default function MapPage(props: { id: string; places: Place[] | null; placesError: boolean }) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const loadedFor = useRef<string | null>(null);
-  const place = props.places?.find((p) => p.id === props.placeId);
+  const [placeId, setPlaceId] = useState<string | null>(null);
+  const place = placeId ? props.places?.find((p) => p.id === placeId) : undefined;
 
   useEffect(() => {
-    // Opened once per place: the place list arriving later must not restart the editor.
-    if (loadedFor.current === props.placeId) return;
+    // Opened once per note: the place list arriving later must not restart the editor.
+    if (loadedFor.current === props.id) return;
     let live = true;
+    const fail = (message: string) => live && setLoad({ status: "error", message });
     (async () => {
-      const saved = await loadLivePage(props.placeId);
+      const saved = await loadLivePage(props.id);
       if (!live) return;
-      if (saved) {
-        loadedFor.current = props.placeId;
-        const data = JSON.parse(saved.scene);
+      if (!saved) {
+        fail("This note isn't on this device. It may have been deleted.");
+        return;
+      }
+      setPlaceId(saved.placeId);
+      const place = props.places?.find((p) => p.id === saved.placeId);
+      const meta: Meta = {
+        id: saved.id,
+        placeId: saved.placeId,
+        title: saved.title,
+        name: saved.name,
+        type: saved.type,
+        parent: place?.parent ?? null,
+      };
+      const data = JSON.parse(saved.scene);
+      if (data.elements?.length) {
+        loadedFor.current = props.id;
         setLoad({
           status: "ready",
-          meta: {
-            id: saved.placeId,
-            name: saved.name,
-            type: saved.type,
-            parent: place?.parent ?? null,
-          },
+          meta,
           initial: {
             elements: restoreElements(data.elements, null),
             appState: data.appState,
             files: data.files,
             scrollToContent: true,
           },
-          isNew: false,
           dataVersion: saved.dataVersion,
         });
         return;
       }
+
+      // A new note: nothing drawn yet, so draw its place's outline, plus any pins it was made with.
+      // A place found online brings its own outline; a built-in one is read from its file.
+      const ready = (elements: ExcalidrawElement[], proj: Projection, dataVersion: string) => {
+        const pins = saved.pins?.length ? pinElements(proj, saved.pins).elements : [];
+        loadedFor.current = props.id;
+        setLoad({
+          status: "ready",
+          meta,
+          initial: { elements: [...elements, ...pins], scrollToContent: true },
+          dataVersion,
+          // Online outlines and pins exist only on this device until the page is saved.
+          saveOnOpen: !!saved.outline || pins.length > 0,
+        });
+      };
+      if (saved.outline) {
+        const { elements, proj } = outlineFromFile(saved.placeId, saved.outline);
+        ready(elements, proj, saved.dataVersion);
+        return;
+      }
       if (!props.places) {
-        if (props.placesError) {
-          setLoad({
-            status: "error",
-            message: "The place list didn't load. Connect to the internet once, then try again.",
-          });
-        }
+        if (props.placesError) fail("The place list didn't load. Connect to the internet once, then try again.");
         return; // wait for the list
       }
       if (!place) {
-        setLoad({ status: "error", message: "We couldn't find that place. Go back and search for it again." });
+        fail(
+          saved.type === "place"
+            ? "This note's map hasn't reached this device yet. Open it once on the device where you made it, then try again."
+            : "We couldn't find the place this note is on. Go back and search for it again.",
+        );
         return;
       }
       try {
-        const { elements } = await outlineElements(place);
+        const { elements, proj } = await outlineElements(place);
         if (!live) return;
-        loadedFor.current = props.placeId;
-        setLoad({
-          status: "ready",
-          meta: { id: place.id, name: place.name, type: place.type, parent: place.parent },
-          initial: { elements, scrollToContent: true },
-          isNew: true,
-          dataVersion: DATA_VERSION,
-        });
+        ready(elements, proj, placeVersion(place));
       } catch {
-        if (!live) return;
-        setLoad({
-          status: "error",
-          message: navigator.onLine
+        fail(
+          navigator.onLine
             ? "This map didn't load. Please try again."
             : "This map isn't on this device yet. Connect to the internet once to open it; after that it works offline.",
-        });
+        );
       }
     })();
     return () => {
       live = false;
     };
-  }, [props.placeId, props.places, props.placesError, place]);
-
-  useEffect(() => {
-    if (load.status === "ready") document.title = `${load.meta.name} · Map Notes`;
-  }, [load]);
+  }, [props.id, props.places, props.placesError]);
 
   if (load.status === "loading") {
     return (
       <div className="center-msg">
-        <div>Opening {place?.name ?? "the map"}…</div>
+        <div>Opening {place?.name ?? "your note"}…</div>
       </div>
     );
   }
@@ -161,9 +181,19 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
     inner: roleState(initialEls, "inner"),
     label: roleState(initialEls, "label"),
   }));
-  const [outdated, setOutdated] = useState(props.dataVersion !== DATA_VERSION);
+  // The page was drawn from older map data than its place has now (the place list may
+  // arrive after the page opens, so this is worked out on every render).
+  const [updatedOutline, setUpdatedOutline] = useState(false);
+  const outdated = !updatedOutline && !!props.place && props.dataVersion < placeVersion(props.place);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmUpdate, setConfirmUpdate] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const savedOnOpen = useRef(false);
+  const [title, setTitle] = useState(meta.title);
+
+  useEffect(() => {
+    document.title = `${title} · Map Notes`;
+  }, [title]);
 
   useEffect(() => {
     loadThumb(meta.id).then((t) => (hasThumb.current = !!t));
@@ -207,7 +237,7 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
     pending.current = false;
     const { elements, appState, files } = latest.current;
     const scene = serializeAsJSON(elements, appState, files, "local");
-    await savePage(meta, scene, { dataVersion: dataVersion.current });
+    await savePage(meta.id, scene, { dataVersion: dataVersion.current });
     thumbStale.current = true;
     scheduleSync();
     // The first save gets a thumbnail right away, so the page shows up properly in My Notes.
@@ -237,6 +267,13 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
       const h = hashElementsVersion(elements);
       if (lastHash.current === null || h === lastHash.current) {
         lastHash.current = h;
+        // A page whose outline or pins exist only on this device is saved right away.
+        if (props.saveOnOpen && !savedOnOpen.current && elements.length) {
+          savedOnOpen.current = true;
+          pending.current = true;
+          clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => void flush(), 300);
+        }
         return;
       }
       lastHash.current = h;
@@ -254,7 +291,7 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void flush(), 1500); // debounced auto-save
     },
-    [flush, setUp],
+    [flush, setUp, props.saveOnOpen],
   );
 
   const scene =(): Scene | null => {
@@ -281,17 +318,17 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
       apply(setRoleVisible(els, "label", !st.visible));
       return;
     }
-    if (!props.place || !childPlaces.length) return;
+    if (!props.place || (!childPlaces.length && !props.place.hasNames)) return;
     setBusy("labels");
     try {
       const proj = pageProjection(els) ?? (await outlineElements(props.place)).proj;
-      const labels = await labelElements(meta.id, proj, childPlaces);
+      const { elements: labels, missing } = await labelElements(meta.id, proj, props.place, childPlaces);
       if (!labels.length) {
         toast("The names didn't load. Check your connection and try again.");
         return;
       }
-      if (labels.length < childPlaces.length) {
-        toast(`Added ${labels.length} of ${childPlaces.length} names; the rest didn't load.`);
+      if (missing > 0) {
+        toast(`Added ${labels.length} of ${labels.length + missing} names; the rest didn't load.`);
       }
       // Names sit above the map lines and below the notes.
       const cur = all();
@@ -311,11 +348,11 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
       const els = all();
       const labels =
         roleState(els, "label").present && childPlaces.length
-          ? await labelElements(meta.id, proj, childPlaces)
+          ? (await labelElements(meta.id, proj, props.place, childPlaces)).elements
           : [];
-      dataVersion.current = DATA_VERSION;
+      dataVersion.current = placeVersion(props.place);
       apply(replaceMapElements(els, [...fresh, ...labels]));
-      setOutdated(false);
+      setUpdatedOutline(true);
       toast("Outline updated. Your notes are where you left them.");
     } catch {
       toast("The new outline didn't load. Check your connection and try again.");
@@ -327,26 +364,64 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
 
   const onSvg = async () => {
     const s = scene();
-    if (s) await downloadSvg(s, meta.name);
+    if (s) await downloadSvg(s, title);
   };
   const onPrint = async () => {
     const s = scene();
-    if (s) await printPage(s, meta.name);
+    if (s) await printPage(s, title);
   };
 
-  const innerName = innerLinesName(meta);
+  const rename = async (next: string) => {
+    // Save the drawing first, so the two writes can't cross.
+    await flush();
+    const page = await renamePage(meta.id, next);
+    if (page) {
+      setTitle(page.title);
+      scheduleSync();
+    }
+  };
+
+  /** Drops a dot and a name for a place found by search onto this page. */
+  const markPlace = (p: OnlinePlace) => {
+    setMarking(false);
+    const proj = pageProjection(all());
+    if (!proj) {
+      toast("This page is too old to mark places on. Use Update outline first.");
+      return;
+    }
+    const { elements, outside } = pinElements(proj, [{ name: p.name, lon: p.lon, lat: p.lat }]);
+    if (outside.length) {
+      toast(`${p.name} is outside this map.`);
+      return;
+    }
+    apply([...all(), ...elements]);
+    toast(`Marked ${p.name}. Move or erase it like anything you write.`);
+  };
+
+  const innerName = innerLinesName({ id: meta.placeId, type: meta.type, innerLabel: props.place?.innerLabel });
+  const placeLine = placeSubtitle({
+    type: meta.type,
+    parent: props.place?.parent ?? meta.parent,
+    kind: props.place?.kind,
+  });
 
   return (
     <div className="page">
       <Toolbar
-        title={meta.name}
-        subtitle={placeSubtitle({ type: meta.type, parent: props.place?.parent ?? meta.parent })}
+        title={title}
+        // A note with its own name also says which place it's on.
+        subtitle={
+          // An online place's name already says where it is ("Amsterdam, North Holland, Netherlands").
+          meta.type === "place" ? meta.name : title === meta.name ? placeLine : `${meta.name} · ${placeLine}`
+        }
+        onMark={() => setMarking(true)}
+        onRename={(t) => void rename(t)}
         busy={busy}
         inner={
           innerName && roles.inner.present ? { label: innerName, ...roles.inner, onToggle: toggleInner } : null
         }
         labels={
-          roles.label.present || childPlaces.length
+          roles.label.present || childPlaces.length || props.place?.hasNames
             ? { label: "Names", ...roles.label, onToggle: () => void toggleLabels() }
             : null
         }
@@ -371,7 +446,7 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
             setApi(a);
           }}
           onChange={onChange}
-          name={meta.name}
+          name={title}
           UIOptions={{
             canvasActions: {
               // Loading another file or clearing the canvas would wipe the outline.
@@ -384,6 +459,8 @@ function Editor(props: Ready & { place: Place | undefined; places: Place[] | nul
           }}
         />
       </div>
+
+      {marking && <MarkSheet onPick={markPlace} onCancel={() => setMarking(false)} />}
 
       {confirmUpdate && (
         <Sheet

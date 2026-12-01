@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 
-// Hash routes (#/p/in-rajasthan) need nothing from the server, so every screen
+// Hash routes (#/p/<note id>) need nothing from the server, so every screen
 // opens offline from the home-screen app too.
-export type Route = { name: "home" } | { name: "page"; placeId: string } | { name: "login" };
+export type Route = { name: "home" } | { name: "page"; id: string } | { name: "login" };
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, "");
   const page = /^\/p\/([a-z0-9-]{1,120})$/.exec(path);
-  if (page) return { name: "page", placeId: page[1] };
+  if (page) return { name: "page", id: page[1] };
   if (path === "/login") return { name: "login" };
   return { name: "home" };
 }
@@ -15,7 +15,7 @@ export function parseRoute(hash: string): Route {
 export const go = (path: string) => {
   window.location.hash = path;
 };
-export const pagePath = (placeId: string) => `/p/${placeId}`;
+export const pagePath = (id: string) => `/p/${id}`;
 
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));

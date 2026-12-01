@@ -16,3 +16,9 @@ web/public/fonts/
 
 *.log
 .DS_Store
+
+# Natural Earth downloads for map-outlines/build-world.mjs (fetched again when missing)
+map-outlines/.sources/
+
+# Local database for npm run dev:local
+.local-db/

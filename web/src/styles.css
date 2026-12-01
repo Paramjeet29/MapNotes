@@ -539,7 +539,9 @@ input {
   scrollbar-width: none;
 }
 .toolbar-title {
-  min-width: 0;
+  /* The name gets room first; the toolbar scrolls sideways before it gets squeezed. */
+  flex: 1 1 260px;
+  min-width: 180px;
   margin-right: auto;
   padding: 0 4px;
   line-height: 1.25;
@@ -553,8 +555,11 @@ input {
   text-overflow: ellipsis;
 }
 .toolbar-title span {
+  display: block;
+  overflow: hidden;
   color: var(--muted);
   font-size: 13px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .toolbar-group {
@@ -568,6 +573,12 @@ input {
   margin: 6px 2px;
   background: var(--line);
   flex: none;
+}
+/* iPad portrait: SVG and Print keep only their icons, so the note name has room. */
+@media (max-width: 1100px) {
+  .toolbar .btn .label-extra {
+    display: none;
+  }
 }
 @media (max-width: 760px) {
   .toolbar .btn .label {
@@ -713,4 +724,134 @@ input {
     height: auto;
     max-height: 250mm;
   }
+}
+
+/* ---------- notes on one place (pick sheet) and renaming ---------- */
+
+.note-list {
+  display: grid;
+  gap: 6px;
+  max-height: 40vh;
+  margin: 4px 0 16px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.note-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.note-list button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.note-list .name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-list .meta {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.title-input {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 0 0 1px -9px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 17px; /* 16px or more stops iOS from zooming into the field */
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+.title-input:hover {
+  border-color: var(--line-strong);
+}
+.title-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+  font-weight: 500;
+}
+
+.credits {
+  margin: 40px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---------- places found online (search box and Mark a place) ---------- */
+
+.search-results ul,
+.online-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.online-results {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.sheet .online-results {
+  max-height: 40vh;
+  overflow-y: auto;
+  border-top: 0;
+}
+.online-results li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.online-results li[aria-selected="true"],
+.sheet .online-results li:hover {
+  background: var(--accent-soft);
+}
+.online-results svg {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+.online-results .name {
+  font-weight: 600;
+}
+.online-results .meta {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.online-status {
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.online-credit {
+  padding: 4px 12px 2px;
+  color: var(--muted);
+  font-size: 11px;
 }

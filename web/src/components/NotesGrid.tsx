@@ -8,9 +8,11 @@ import { Icon, Sheet, toast } from "./ui";
 type Filter = "all" | PlaceType;
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
+  { id: "region", label: "World" },
   { id: "country", label: "Countries" },
   { id: "state", label: "States" },
   { id: "district", label: "Districts" },
+  { id: "place", label: "Other places" },
 ];
 
 export function NotesGrid(props: {
@@ -24,7 +26,7 @@ export function NotesGrid(props: {
 
   useEffect(() => {
     let live = true;
-    const ids = props.pages.map((p) => p.placeId);
+    const ids = props.pages.map((p) => p.id);
     loadThumbs(ids).then((list) => {
       if (live) setThumbs(Object.fromEntries(ids.map((id, i) => [id, list[i]])));
     });
@@ -34,7 +36,7 @@ export function NotesGrid(props: {
   }, [props.pages]);
 
   const counts = useMemo(() => {
-    const c: Record<Filter, number> = { all: props.pages.length, country: 0, state: 0, district: 0 };
+    const c: Record<Filter, number> = { all: props.pages.length, region: 0, country: 0, state: 0, district: 0, place: 0 };
     for (const p of props.pages) c[p.type]++;
     return c;
   }, [props.pages]);
@@ -43,9 +45,9 @@ export function NotesGrid(props: {
 
   const confirmDelete = async () => {
     if (!toDelete) return;
-    await deletePage(toDelete.placeId);
+    await deletePage(toDelete.id);
     scheduleSync(0);
-    toast(`Deleted ${toDelete.name}.`);
+    toast(`Deleted ${toDelete.title}.`);
     setToDelete(null);
   };
 
@@ -81,12 +83,12 @@ export function NotesGrid(props: {
           {shown.map((p) => {
             const place = props.places.get(p.placeId);
             return (
-              <article key={p.placeId} className="card">
-                <button className="card-open" onClick={() => go(pagePath(p.placeId))}>
+              <article key={p.id} className="card">
+                <button className="card-open" onClick={() => go(pagePath(p.id))}>
                   <div className="card-thumb">
-                    {thumbs[p.placeId] ? (
+                    {thumbs[p.id] ? (
                       // An <img> can't run scripts, whatever the picture holds.
-                      <img src={thumbs[p.placeId]} alt="" loading="lazy" />
+                      <img src={thumbs[p.id]} alt="" loading="lazy" />
                     ) : (
                       <span className="placeholder">
                         <Icon name="map" size={40} />
@@ -94,7 +96,7 @@ export function NotesGrid(props: {
                     )}
                   </div>
                   <div className="card-body">
-                    <div className="card-name">{p.name}</div>
+                    <div className="card-name">{p.title}</div>
                     <div className="card-meta">
                       {props.signedIn && (
                         <span
@@ -104,14 +106,15 @@ export function NotesGrid(props: {
                         />
                       )}
                       <span>
-                        {place ? placeSubtitle(place) : p.type} · {timeAgo(p.updatedAt)}
+                        {/* A note with its own name says which place it's on. */}
+                        {p.title !== p.name ? p.name : place ? placeSubtitle(place) : p.type} · {timeAgo(p.updatedAt)}
                       </span>
                     </div>
                   </div>
                 </button>
                 <button
                   className="card-delete"
-                  aria-label={`Delete ${p.name}`}
+                  aria-label={`Delete ${p.title}`}
                   title="Delete"
                   onClick={() => setToDelete(p)}
                 >
@@ -125,7 +128,7 @@ export function NotesGrid(props: {
 
       {toDelete && (
         <Sheet
-          title={`Delete ${toDelete.name}?`}
+          title={`Delete ${toDelete.title}?`}
           confirmLabel="Delete"
           danger
           onConfirm={confirmDelete}

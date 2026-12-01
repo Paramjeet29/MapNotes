@@ -1,11 +1,19 @@
 // Pages on this device (IndexedDB). Every save lands here first, instantly and offline;
 // sync.ts then sends it to the account.
 import { clear, del, get, getMany, keys, set, update } from "idb-keyval";
-import { DATA_VERSION } from "./config";
-import type { Place, PlaceType } from "./places";
+import { cleanTitle, upgradeNote } from "./notes";
+import type { PlaceFile } from "./geojson";
+import type { Pin } from "./geo";
+import { placeVersion, type Place, type PlaceType } from "./places";
 
 export type SavedPage = {
+  /** The note's own id. New notes get a random one; notes from before kept their place id. */
+  id: string;
+  /** The place whose outline the note is drawn on. One place can have many notes. */
   placeId: string;
+  /** The note's name, picked by the user ("Rajasthan forts"). */
+  title: string;
+  /** The place's name ("Rajasthan"). */
   name: string;
   type: PlaceType;
   /** Version of the map data the outline came from. */
@@ -18,9 +26,28 @@ export type SavedPage = {
   deleted?: boolean;
   /** Changed on this device and not yet sent to the server. */
   dirty?: boolean;
+  /**
+   * Kept only on this device until the first save puts them into the scene: an online
+   * place's outline (it has no built-in file), and pins to mark on a new note.
+   */
+  outline?: PlaceFile;
+  pins?: Pin[];
 };
 
-export type PageIndexItem = Pick<SavedPage, "placeId" | "name" | "type" | "updatedAt" | "dirty">;
+export type PageIndexItem = Pick<SavedPage, "id" | "placeId" | "title" | "name" | "type" | "updatedAt" | "dirty">;
+
+const indexItem = ({ id, placeId, title, name, type, updatedAt, dirty }: SavedPage): PageIndexItem => ({
+  id,
+  placeId,
+  title,
+  name,
+  type,
+  updatedAt,
+  dirty,
+});
+
+// Every read goes through upgradeNote, for notes saved before a place could have several.
+const upgrade = upgradeNote;
 
 const pageKey = (id: string) => `page:${id}`;
 // Thumbnails live apart from the pages so the My Notes grid doesn't load whole scenes.
@@ -44,7 +71,10 @@ export function onPagesChanged(fn: () => void) {
   return () => window.removeEventListener(CHANGED, fn);
 }
 
-export const loadPage = (id: string) => get<SavedPage>(pageKey(id));
+export const loadPage = async (id: string) => {
+  const p = await get<SavedPage>(pageKey(id));
+  return p && upgrade(p);
+};
 
 /** The page as it should open, or undefined if there isn't one (or it was deleted). */
 export async function loadLivePage(id: string) {
@@ -57,54 +87,91 @@ export const loadThumbs = (ids: string[]) => getMany<string | undefined>(ids.map
 export const saveThumb = (id: string, dataUrl: string) => set(thumbKey(id), dataUrl).then(changed);
 
 export async function listPages(): Promise<PageIndexItem[]> {
-  return (await get<PageIndexItem[]>(INDEX)) ?? [];
+  return ((await get<PageIndexItem[]>(INDEX)) ?? []).map(upgrade);
+}
+
+/** Notes this device has on one place, newest first. */
+export async function notesFor(placeId: string) {
+  return (await listPages()).filter((p) => p.placeId === placeId);
 }
 
 async function putIndexItem(p: SavedPage) {
   await update<PageIndexItem[]>(INDEX, (list = []) => {
-    const rest = list.filter((x) => x.placeId !== p.placeId);
+    const rest = list.map(upgrade).filter((x) => x.id !== p.id);
     if (p.deleted) return rest;
-    const item: PageIndexItem = {
-      placeId: p.placeId,
-      name: p.name,
-      type: p.type,
-      updatedAt: p.updatedAt,
-      dirty: p.dirty,
-    };
-    return [item, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
+    return [indexItem(p), ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
   });
 }
 
 let askedPersist = false;
 
-export async function savePage(
-  place: Pick<Place, "id" | "name" | "type">,
-  scene: string,
-  opts: { dataVersion?: string } = {},
-): Promise<SavedPage> {
-  const now = Date.now();
-  const old = await loadPage(place.id);
-  const live = old && !old.deleted ? old : undefined;
-  const page: SavedPage = {
-    placeId: place.id,
-    name: place.name,
-    type: place.type,
-    dataVersion: opts.dataVersion ?? live?.dataVersion ?? DATA_VERSION,
-    scene,
-    createdAt: live?.createdAt ?? now,
-    // Always move forward, even if the clock was changed, so the newest copy still wins.
-    updatedAt: Math.max(now, (old?.updatedAt ?? 0) + 1),
-    dirty: true,
-  };
-  await set(pageKey(place.id), page);
+async function write(page: SavedPage) {
+  await set(pageKey(page.id), page);
   await putIndexItem(page);
   changed();
-
   // Ask once for storage the browser won't clear on its own when space runs low.
   if (!askedPersist) {
     askedPersist = true;
     navigator.storage?.persist?.().catch(() => {});
   }
+}
+
+/** Always move forward, even if the clock was changed, so the newest copy still wins. */
+const nextTime = (old?: Pick<SavedPage, "updatedAt">) => Math.max(Date.now(), (old?.updatedAt ?? 0) + 1);
+
+/**
+ * A new, empty note on a place. It's saved straight away so its name is kept even before
+ * anything is written; the page draws the outline the first time it opens.
+ */
+export async function createPage(
+  place: Pick<Place, "id" | "name" | "type" | "version">,
+  title: string,
+  opts: { id?: string; outline?: PlaceFile; pins?: Pin[] } = {},
+): Promise<SavedPage> {
+  const now = Date.now();
+  const page: SavedPage = {
+    id: opts.id ?? crypto.randomUUID(),
+    placeId: place.id,
+    title: cleanTitle(title) || place.name,
+    name: place.name,
+    type: place.type,
+    dataVersion: placeVersion(place),
+    scene: EMPTY_SCENE,
+    createdAt: now,
+    updatedAt: now,
+    dirty: true,
+    ...(opts.outline ? { outline: opts.outline } : {}),
+    ...(opts.pins?.length ? { pins: opts.pins } : {}),
+  };
+  await write(page);
+  return page;
+}
+
+/** Saves a note's drawing. Everything else about the note stays as it is. */
+export async function savePage(id: string, scene: string, opts: { dataVersion?: string } = {}) {
+  const old = await loadPage(id);
+  if (!old) throw new Error("That note isn't on this device.");
+  // The outline and pins are in the scene now.
+  const { outline: _outline, pins: _pins, ...rest } = old;
+  const page: SavedPage = {
+    ...rest,
+    dataVersion: opts.dataVersion ?? old.dataVersion,
+    scene,
+    // Writing on a note deleted on another device while it was open brings it back.
+    deleted: undefined,
+    updatedAt: nextTime(old),
+    dirty: true,
+  };
+  await write(page);
+  return page;
+}
+
+export async function renamePage(id: string, title: string) {
+  const old = await loadLivePage(id);
+  const clean = cleanTitle(title);
+  if (!old || !clean || clean === old.title) return old;
+  const page: SavedPage = { ...old, title: clean, updatedAt: nextTime(old), dirty: true };
+  await write(page);
   return page;
 }
 
@@ -117,7 +184,7 @@ export async function deletePage(id: string) {
     scene: EMPTY_SCENE,
     deleted: true,
     dirty: true,
-    updatedAt: Math.max(Date.now(), old.updatedAt + 1),
+    updatedAt: nextTime(old),
   };
   await set(pageKey(id), page);
   await del(thumbKey(id));
@@ -130,7 +197,7 @@ export async function markClean(id: string, updatedAt: number) {
   let cleaned: SavedPage | undefined;
   await update<SavedPage | undefined>(pageKey(id), (p) => {
     if (!p || p.updatedAt !== updatedAt || !p.dirty) return p;
-    cleaned = { ...p, dirty: false };
+    cleaned = { ...upgrade(p), dirty: false };
     return cleaned;
   });
   if (cleaned) {
@@ -142,7 +209,7 @@ export async function markClean(id: string, updatedAt: number) {
 /** Every page record on the device, deleted ones included. */
 export async function allPages(): Promise<SavedPage[]> {
   const ks = (await keys()).filter((k) => String(k).startsWith("page:"));
-  return (await getMany<SavedPage | undefined>(ks)).filter((p): p is SavedPage => !!p);
+  return (await getMany<SavedPage | undefined>(ks)).filter((p): p is SavedPage => !!p).map(upgrade);
 }
 
 /** True when a copy from elsewhere (server or backup) should replace the one here. */
@@ -152,11 +219,11 @@ export function takesOver(local: SavedPage | undefined, incoming: Pick<SavedPage
 
 /** Writes a page that came from the server or a backup, if it's newer. Returns whether it did. */
 export async function putIncoming(page: SavedPage, thumb?: string): Promise<boolean> {
-  const local = await loadPage(page.placeId);
+  const local = await loadPage(page.id);
   if (!takesOver(local, page)) return false;
-  await set(pageKey(page.placeId), page);
-  if (thumb && !page.deleted) await set(thumbKey(page.placeId), thumb);
-  else await del(thumbKey(page.placeId));
+  await set(pageKey(page.id), page);
+  if (thumb && !page.deleted) await set(thumbKey(page.id), thumb);
+  else await del(thumbKey(page.id));
   await putIndexItem(page);
   return true;
 }
@@ -166,7 +233,7 @@ export async function rebuildIndex() {
   const list = (await allPages())
     .filter((p) => !p.deleted)
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map(({ placeId, name, type, updatedAt, dirty }) => ({ placeId, name, type, updatedAt, dirty }));
+    .map(indexItem);
   await set(INDEX, list);
   changed();
 }

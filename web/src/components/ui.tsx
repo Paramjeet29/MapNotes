@@ -16,6 +16,9 @@ const PATHS = {
   map: "M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14",
   upload: "M12 20V9M7 14l5-5 5 5M5 4h14",
   signOut: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+  pencil: "M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4",
+  pin: "M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9M12 3c-2.5 2.7-3.5 5.7-3.5 9s1 6.3 3.5 9",
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -46,6 +49,8 @@ export function Sheet(props: {
   confirmLabel: string;
   danger?: boolean;
   busy?: boolean;
+  /** False when the sheet has a text field that should get the focus instead. */
+  focusConfirm?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -74,7 +79,7 @@ export function Sheet(props: {
             className={`btn ${props.danger ? "btn-danger" : "btn-primary"}`}
             onClick={props.onConfirm}
             disabled={props.busy}
-            autoFocus
+            autoFocus={props.focusConfirm !== false}
           >
             {props.confirmLabel}
           </button>

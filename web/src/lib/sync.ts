@@ -120,8 +120,10 @@ async function pushDirty(): Promise<string | null> {
   const dirty = (await allPages()).filter((p) => p.dirty).sort((a, b) => a.updatedAt - b.updatedAt);
   let problem: string | null = null;
   for (const p of dirty) {
-    const thumb = p.deleted ? undefined : await loadThumb(p.placeId);
+    const thumb = p.deleted ? undefined : await loadThumb(p.id);
     const body = JSON.stringify({
+      placeId: p.placeId,
+      title: p.title,
       name: p.name,
       type: p.type,
       dataVersion: p.dataVersion,
@@ -132,15 +134,15 @@ async function pushDirty(): Promise<string | null> {
       deleted: !!p.deleted,
     });
     if (body.length > MAX_PAGE_BYTES) {
-      problem = `${p.name} is too big to sync (over 3 MB, usually from pasted pictures). It's still saved on this device.`;
+      problem = `${p.title} is too big to sync (over 3 MB, usually from pasted pictures). It's still saved on this device.`;
       continue;
     }
-    const res = await api(`/${encodeURIComponent(p.placeId)}`, { method: "PUT", body });
+    const res = await api(`/${encodeURIComponent(p.id)}`, { method: "PUT", body });
     check(res);
     // 409: the server has a newer copy; the pull below brings it here.
-    if (res.ok || res.status === 409) await markClean(p.placeId, p.updatedAt);
-    else if (res.status === 413) problem = `${p.name} is too big to sync. It's still saved on this device.`;
-    else if (res.status === 400) problem = `${p.name} couldn't be synced. Check that this device's clock is right.`;
+    if (res.ok || res.status === 409) await markClean(p.id, p.updatedAt);
+    else if (res.status === 413) problem = `${p.title} is too big to sync. It's still saved on this device.`;
+    else if (res.status === 400) problem = `${p.title} couldn't be synced. Check that this device's clock is right.`;
     else throw new Error(`push ${res.status}`);
   }
   return problem;
@@ -162,7 +164,9 @@ async function pullAll() {
 
     for (const r of pages) {
       const page: SavedPage = {
+        id: r.id,
         placeId: r.placeId,
+        title: r.title,
         name: r.name,
         type: r.type,
         dataVersion: r.dataVersion,

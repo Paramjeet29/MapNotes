@@ -1,6 +1,10 @@
-import { MAPS_BASE } from "./config";
+import { DATA_VERSION, MAPS_BASE } from "./config";
 
-export type PlaceType = "country" | "state" | "district";
+/**
+ * region: the World and the continents. state: India's states. place: anything found by online
+ * search (a city, a lake, another country's province); its outline lives in the note itself.
+ */
+export type PlaceType = "region" | "country" | "state" | "district" | "place";
 
 export type Place = {
   id: string;
@@ -11,11 +15,25 @@ export type Place = {
   bbox: number[];
   points: number;
   aliases?: string[];
+  /** What the place is called where it isn't the type: "Province", "Continent", "World map". */
+  kind?: string;
+  /** What the thin lines inside it are: "Country lines", "Province lines". */
+  innerLabel?: string;
+  /** World and continents: the countries named on the page. */
+  members?: string[];
+  /** The place's file holds the names of the places inside it (countries' provinces). */
+  hasNames?: boolean;
+  continent?: string;
+  /** Date of the map data this place's file was built from; older pages offer "Update outline". */
+  version?: string;
 };
+
+/** The data version of a place's file. Places without one date from the first data. */
+export const placeVersion = (p: Pick<Place, "version"> | undefined) => p?.version ?? DATA_VERSION;
 
 let cache: Promise<Place[]> | null = null;
 
-/** The search list (about 43 KB gzipped), loaded once and kept. */
+/** The search list (about 180 KB gzipped, 4,500 places), loaded once and kept. */
 export function loadPlaces(): Promise<Place[]> {
   cache ??= fetch(`${MAPS_BASE}/places.json`).then((r) => {
     if (!r.ok) throw new Error(`places.json: ${r.status}`);
@@ -34,7 +52,12 @@ export const norm = (s: string) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-const typeRank: Record<PlaceType, number> = { state: 0, country: 1, district: 2 };
+/** Ties go to the World and continents, then India's states, countries, other provinces, districts. */
+function rank(p: Place) {
+  if (p.type === "region") return 0;
+  if (p.type === "state") return p.parent === "India" ? 1 : 3;
+  return p.type === "country" ? 2 : p.type === "district" ? 4 : 5;
+}
 
 /** One place's searchable forms, worked out once per place. */
 type Names = { spaced: string[]; compact: string[] };
@@ -52,7 +75,7 @@ function namesOf(p: Place): Names {
 
 /**
  * Best matches first: exact name, then names that start with the text, then a word that
- * does, then anywhere in the name. Ties go to states, then countries, then districts.
+ * does, then anywhere in the name. Ties go by rank().
  */
 export function searchPlaces(all: Place[], q: string, limit = 10): Place[] {
   const n = norm(q);
@@ -69,7 +92,7 @@ export function searchPlaces(all: Place[], q: string, limit = 10): Place[] {
       else if (name.split(" ").some((w) => w.startsWith(n))) s = Math.min(s, 2);
       else if (name.includes(n) || (nc.length >= 3 && compact[i].includes(nc))) s = Math.min(s, 3);
     }
-    if (s < 99) scored.push([s * 10 + typeRank[p.type], p.name, p]);
+    if (s < 99) scored.push([s * 10 + rank(p), p.name, p]);
   }
   return scored
     .sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]))
@@ -78,19 +101,29 @@ export function searchPlaces(all: Place[], q: string, limit = 10): Place[] {
 }
 
 export const TYPE_LABEL: Record<PlaceType, string> = {
+  region: "Region",
   country: "Country",
   state: "State",
   district: "District",
+  place: "Place",
 };
 
-/** "State · India", "District · Rajasthan", "Country". */
-export function placeSubtitle(p: Pick<Place, "type" | "parent">): string {
-  return p.parent ? `${TYPE_LABEL[p.type]} · ${p.parent}` : TYPE_LABEL[p.type];
+/** "State · India", "Province · Pakistan", "District · Rajasthan", "Country", "Continent". */
+export function placeSubtitle(p: Pick<Place, "type" | "parent" | "kind">): string {
+  const what = p.kind ?? TYPE_LABEL[p.type];
+  return p.parent ? `${what} · ${p.parent}` : what;
 }
 
-/** The places whose names go on this place's page as labels: states of India, districts of a state. */
+/**
+ * The places whose names go on this place's page: countries on the World and a continent,
+ * states or provinces on a country, districts on an Indian state.
+ */
 export function labelPlaces(all: Place[], place: Place): Place[] {
-  if (place.id === "in") return all.filter((p) => p.type === "state");
+  if (place.type === "region") {
+    const ids = new Set(place.members ?? []);
+    return all.filter((p) => ids.has(p.id));
+  }
+  if (place.type === "country") return all.filter((p) => p.type === "state" && p.parent === place.name);
   if (place.type === "state") {
     return all.filter((p) => p.type === "district" && p.file.startsWith(`districts/${place.id}/`));
   }
@@ -98,8 +131,11 @@ export function labelPlaces(all: Place[], place: Place): Place[] {
 }
 
 /** What the thin inner lines are called on this page, or null if it has none. */
-export function innerLinesName(place: Pick<Place, "id" | "type">): string | null {
+export function innerLinesName(place: Pick<Place, "id" | "type" | "innerLabel">): string | null {
+  if (place.innerLabel) return place.innerLabel;
   if (place.id === "in") return "State lines";
+  if (place.type === "region") return "Country lines";
+  if (place.type === "country") return "Province lines";
   if (place.type === "state") return "District lines";
   return null;
 }

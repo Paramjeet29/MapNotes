@@ -1,11 +1,18 @@
 import { z } from "zod";
 
-// Same shape as the ids in places.json ("in-rajasthan", "usa").
-export const placeId = z.string().regex(/^[a-z0-9-]{1,120}$/);
+// Place ids look like the ones in places.json ("in-rajasthan", "usa"). Note ids use the same
+// characters: new notes get a random UUID, and notes from before kept their place id.
+const slug = z.string().regex(/^[a-z0-9-]{1,120}$/);
+export const placeId = slug;
+export const noteId = slug;
 
 export const pageBody = z.object({
+  placeId,
+  /** The note's own name, picked by the user. */
+  title: z.string().trim().min(1).max(120),
+  /** The place's name, for showing it without the place list. */
   name: z.string().trim().min(1).max(120),
-  type: z.enum(["country", "state", "district"]),
+  type: z.enum(["region", "country", "state", "district", "place"]),
   dataVersion: z.string().min(1).max(20),
   scene: z.looseObject({
     type: z.literal("excalidraw"),
@@ -27,8 +34,8 @@ export const pageBody = z.object({
 export type PageBody = z.infer<typeof pageBody>;
 
 // Where a device left off pulling: the server time of the last row it saw (microseconds)
-// and that row's place, to break ties between rows saved in the same microsecond.
+// and that row's note id, to break ties between rows saved in the same microsecond.
 export const pullQuery = z.object({
   since: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
-  after: z.union([placeId, z.literal("")]).default(""),
+  after: z.union([noteId, z.literal("")]).default(""),
 });

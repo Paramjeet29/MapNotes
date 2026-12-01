@@ -8,6 +8,9 @@ import { PULL_LIMIT } from "../worker/pages";
 
 // Real routes and SQL on an in-memory Postgres. Only the session is faked:
 // the "x-test-user" header stands in for a signed-in cookie.
+const MIGRATIONS = ["0001_auth.sql", "0002_pages.sql", "0004_notes.sql", "0005_region_type.sql"];
+const sql = (f: string) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8");
+
 let pg: PGlite;
 const db: Db = {
   query: (text, params) => pg.query(text, params as unknown[]) as never,
@@ -39,6 +42,8 @@ function call(path: string, init: RequestInit & { user?: string } = {}) {
 
 function page(over: Record<string, unknown> = {}) {
   return {
+    placeId: "in-rajasthan",
+    title: "Rajasthan",
     name: "Rajasthan",
     type: "state",
     dataVersion: "2026-12-01",
@@ -68,8 +73,8 @@ async function pullAll(user: string) {
 
 beforeAll(async () => {
   pg = new PGlite();
-  for (const f of ["0001_auth.sql", "0002_pages.sql"]) {
-    await pg.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
+  for (const f of MIGRATIONS) {
+    await pg.exec(sql(f));
   }
 });
 
@@ -91,7 +96,9 @@ describe("/api/pages", () => {
     expect((await put("alice", "in-rajasthan", page())).status).toBe(200);
     const [p] = await pullAll("alice");
     expect(p).toMatchObject({
+      id: "in-rajasthan",
       placeId: "in-rajasthan",
+      title: "Rajasthan",
       name: "Rajasthan",
       type: "state",
       createdAt: 1_700_000_000_000,
@@ -106,9 +113,9 @@ describe("/api/pages", () => {
     expect(await pullAll("bob")).toEqual([]);
 
     // Bob writing the same place makes his own row; Alice's stays as it was.
-    await put("bob", "in-rajasthan", page({ name: "Bob's", updatedAt: 1_800_000_000_000 }));
+    await put("bob", "in-rajasthan", page({ title: "Bob's", updatedAt: 1_800_000_000_000 }));
     const [a] = await pullAll("alice");
-    expect(a.name).toBe("Rajasthan");
+    expect(a.title).toBe("Rajasthan");
 
     // And Bob can't delete Alice's copy.
     await call("/api/pages/in-rajasthan", { method: "DELETE", user: "bob" });
@@ -116,10 +123,10 @@ describe("/api/pages", () => {
   });
 
   it("keeps the newest copy and answers 409 to an older one", async () => {
-    await put("alice", "in-rajasthan", page({ updatedAt: 1_700_000_000_500, name: "Newer" }));
-    const res = await put("alice", "in-rajasthan", page({ updatedAt: 1_700_000_000_100, name: "Older" }));
+    await put("alice", "in-rajasthan", page({ updatedAt: 1_700_000_000_500, title: "Newer" }));
+    const res = await put("alice", "in-rajasthan", page({ updatedAt: 1_700_000_000_100, title: "Older" }));
     expect(res.status).toBe(409);
-    expect((await pullAll("alice"))[0].name).toBe("Newer");
+    expect((await pullAll("alice"))[0].title).toBe("Newer");
   });
 
   it("refuses malformed bodies and ids", async () => {
@@ -128,9 +135,17 @@ describe("/api/pages", () => {
     expect((await put("alice", "x", page({ type: "planet" }))).status).toBe(400);
     expect((await put("alice", "x", page({ scene: { type: "other", elements: [] } }))).status).toBe(400);
     expect((await put("alice", "x", page({ thumb: "javascript:alert(1)" }))).status).toBe(400);
+    expect((await put("alice", "x", page({ title: "   " }))).status).toBe(400);
+    expect((await put("alice", "x", page({ placeId: "Not A Place" }))).status).toBe(400);
     expect(
       (await call("/api/pages/x", { method: "PUT", user: "alice", body: "not json" })).status,
     ).toBe(400);
+  });
+
+  it("takes World and continent pages", async () => {
+    const res = await put("alice", "w1", page({ placeId: "world", title: "World", name: "World", type: "region" }));
+    expect(res.status).toBe(200);
+    expect((await pullAll("alice"))[0]).toMatchObject({ placeId: "world", type: "region" });
   });
 
   it("refuses a clock far in the future", async () => {
@@ -163,7 +178,7 @@ describe("/api/pages", () => {
     const ids = Array.from({ length: PULL_LIMIT + 3 }, (_, i) => `p-${i}`);
     for (const id of ids) await put("alice", id, page());
     const all = await pullAll("alice");
-    expect(all.map((p) => p.placeId).sort()).toEqual([...ids].sort());
+    expect(all.map((p) => p.id).sort()).toEqual([...ids].sort());
 
     const { since, after } = all.at(-1)!.cursor;
     let res = await call(`/api/pages?since=${since}&after=${after}`, { user: "alice" });
@@ -171,7 +186,26 @@ describe("/api/pages", () => {
 
     await put("alice", "p-0", page({ updatedAt: 1_700_000_000_999 }));
     res = await call(`/api/pages?since=${since}&after=${after}`, { user: "alice" });
-    expect(((await res.json()) as any).pages.map((p: any) => p.placeId)).toEqual(["p-0"]);
+    expect(((await res.json()) as any).pages.map((p: any) => p.id)).toEqual(["p-0"]);
+  });
+
+  it("keeps several notes on the same place apart", async () => {
+    const forts = "0b6f6f3e-2c1a-4d1e-9a51-6f0d1c2b3a41";
+    const rivers = "5d2e1f0a-7b3c-4e8d-a1f2-0c9b8a7d6e52";
+    await put("alice", forts, page({ title: "Rajasthan forts" }));
+    await put("alice", rivers, page({ title: "Rajasthan rivers" }));
+    const all = await pullAll("alice");
+    expect(all.map((p) => [p.id, p.placeId, p.title]).sort()).toEqual(
+      [
+        [forts, "in-rajasthan", "Rajasthan forts"],
+        [rivers, "in-rajasthan", "Rajasthan rivers"],
+      ].sort(),
+    );
+
+    // Deleting one leaves the other.
+    await call(`/api/pages/${forts}`, { method: "DELETE", user: "alice" });
+    const after = Object.fromEntries((await pullAll("alice")).map((p) => [p.id, p.deleted]));
+    expect(after).toEqual({ [forts]: true, [rivers]: false });
   });
 
   it("refuses a bad cursor", async () => {
@@ -204,5 +238,36 @@ describe("/api/auth", () => {
 
   it("answers unknown API paths with 404", async () => {
     expect((await call("/api/nope")).status).toBe(404);
+  });
+});
+
+describe("0004_notes.sql", () => {
+  it("keeps pages saved before it, with their place id as their note id", async () => {
+    const old = new PGlite();
+    await old.exec(sql("0001_auth.sql"));
+    await old.exec(sql("0002_pages.sql"));
+    await old.exec(`insert into "user" (id, name, email) values ('alice', 'alice', 'alice@example.com')`);
+    await old.exec(
+      `insert into pages (user_id, place_id, name, type, data_version, scene, created_at, updated_at)
+       values ('alice', 'in-rajasthan', 'Rajasthan', 'state', 'v1', '{"elements":[]}', 1, 1)`,
+    );
+    await old.exec(sql("0004_notes.sql"));
+    await old.exec(sql("0004_notes.sql")); // a second run changes nothing
+
+    const { rows } = await old.query<{ id: string; title: string }>(`select id, title from pages`);
+    expect(rows).toEqual([{ id: "in-rajasthan", title: "Rajasthan" }]);
+
+    // The key is now the note: a second note on the same place fits.
+    await old.exec(
+      `insert into pages (user_id, id, place_id, title, name, type, data_version, scene, created_at, updated_at)
+       values ('alice', 'n2', 'in-rajasthan', 'Forts', 'Rajasthan', 'state', 'v1', '{"elements":[]}', 1, 1)`,
+    );
+    await expect(
+      old.exec(
+        `insert into pages (user_id, id, place_id, title, name, type, data_version, scene, created_at, updated_at)
+         values ('alice', 'n2', 'usa', 'Again', 'USA', 'country', 'v1', '{"elements":[]}', 1, 1)`,
+      ),
+    ).rejects.toThrow();
+    await old.close();
   });
 });
