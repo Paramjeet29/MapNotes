@@ -477,9 +477,6 @@ h3 {
 .chip .count {
   font-variant-numeric: tabular-nums;
 }
-.notes-new {
-  margin-left: auto;
-}
 
 .grid {
   display: grid;

@@ -34,7 +34,6 @@ export function Home(props: {
   const [picked, setPicked] = useState<PlaceChoice | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   useDismiss(menuOpen, closeMenu, menuRef);
 
@@ -92,11 +91,6 @@ export function Home(props: {
     } finally {
       setBusy(false);
     }
-  };
-
-  const startNew = () => {
-    window.scrollTo({ top: 0 });
-    searchRef.current?.focus();
   };
 
   const who = props.account;
@@ -207,7 +201,6 @@ export function Home(props: {
 
       <main className="home-main">
         <SearchBox
-          inputRef={searchRef}
           places={props.places}
           error={props.placesError}
           noteCounts={noteCounts}
@@ -221,7 +214,6 @@ export function Home(props: {
           signedIn={!!who}
           starters={starters}
           onStart={(place) => setPicked({ kind: "built-in", place })}
-          onNew={startNew}
         />
       </main>
 

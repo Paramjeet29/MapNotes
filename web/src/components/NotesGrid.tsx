@@ -33,7 +33,6 @@ export function NotesGrid(props: {
   /** Places to start from when there are no notes yet. */
   starters: Place[];
   onStart: (place: Place) => void;
-  onNew: () => void;
 }) {
   const pages = props.pages ?? [];
   const [filter, setFilter] = useState<Filter>("all");
@@ -85,11 +84,6 @@ export function NotesGrid(props: {
               </button>
             ))}
           </div>
-        )}
-        {pages.length > 0 && (
-          <button className="btn btn-primary notes-new" onClick={props.onNew}>
-            <Icon name="plus" /> New note
-          </button>
         )}
       </div>
 

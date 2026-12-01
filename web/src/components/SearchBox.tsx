@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type RefObject } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useOnlineSearch } from "../hooks/useOnlineSearch";
 import type { OnlinePlace } from "../lib/online";
 import { norm, placeKind, searchPlaces, type Place } from "../lib/places";
@@ -16,15 +16,12 @@ export function SearchBox(props: {
   noteCounts: Map<string, number>;
   onPick: (place: Place) => void;
   onPickOnline: (place: OnlinePlace) => void;
-  /** Lets the page put the cursor here ("New note"). */
-  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
-  const ownRef = useRef<HTMLInputElement>(null);
-  const inputRef = props.inputRef ?? ownRef;
+  const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const inputId = useId();
   useDismiss(open, () => setOpen(false), wrap);
